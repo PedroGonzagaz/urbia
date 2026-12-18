@@ -19,19 +19,19 @@ function newGame(seed) {
 function newGameBase(seed) {
   rand = mkRng(seed);
   G = {
-    v: 1, name: 'Urbia', seed, day: 0, hour: 6, min: 0, vt: 0, ticks: 0, sh: 0, xp: 0, msV: 3, devPts: 0, dev: {}, popMax: 0, xpSrc: { build: 0, grow: 0, happy: 0 }, cash: 70000,
+    v: 1, name: 'Urbia', seed, day: 0, hour: 6, min: 0, vt: 0, ticks: 0, sh: 0, xp: 0, msV: 3, hvV: 1, devPts: 0, dev: {}, popMax: 0, xpSrc: { build: 0, grow: 0, happy: 0 }, cash: 70000,
     t: {}, plots: new Array(PW * PW).fill(0), plotsBought: 0,
     blds: [], nextB: 0, hhs: [], nextH: 0, cits: [], nextC: 0,
     districts: [], ms: 0,
-    tax: { res: [9, 9, 9, 9], com: 10, ind: new Array(NRES).fill(10), ext: 10, off: 10 },
+    tax: { res: [9, 9, 9, 9], com: 10, comR: new Array(NRES).fill(10), ind: new Array(NRES).fill(10), ext: 10, off: 10 },
     budget: Object.fromEntries(Object.keys(BUDGET_KEYS).map(k => [k, 100])),
-    fees: { power: 100, water: 100, garbage: 100, fare: 2, parking: 0 },
+    fees: { power: 100, water: 100, garbage: 100, fare: 2, parking: 0, street: 0, toll: 2 },
     priv: { garbage: false, transport: false },
     pol: {}, loans: [], contracts: [], offers: [],
     mk: { price: BASE_PRICE.slice(), walk: BASE_PRICE.map(() => 1), phase: BASE_PRICE.map(() => rand() * 6.28), per: BASE_PRICE.map(() => 18 + rand() * 30), prev: { fs: new Array(NRES).fill(0), fb: new Array(NRES).fill(0), util: 1, ratio: 0, S: new Array(NRES).fill(0), D: new Array(NRES).fill(0), rd: 0, rc: 0, exp: new Array(NRES).fill(0), imp: new Array(NRES).fill(0) }, recession: 0, boom: 0 },
     cpi: 1, wageIdx: 1, cpiHist: [1],
     acc: newAcc(), lastAcc: null,
-    hist: { pop: [], cash: [], net: [], unemp: [], happy: [], cpi: [], exp: [], imp: [], births: [], deaths: [], traffic: [], tour: [] },
+    hist: { pop: [], cash: [], net: [], unemp: [], happy: [], cpi: [], exp: [], imp: [], births: [], deaths: [], traffic: [], tour: [], edu: [], poll: [] },
     births: 0, deaths: 0, msgs: [], mayor: -1, approval: 60, strike: null, rating: 'BBB', ratingScore: 55,
     follow: -1, monthCount: 0, demand: { R: 0.8, C: 0.1, I: 0.5, O: 0 },
   };
@@ -39,7 +39,7 @@ function newGameBase(seed) {
   G.t.bld.fill(-1); G.t.cond.fill(1); G.t.lv.fill(20);
 }
 
-function newAcc() { return { inc: { res: 0, com: 0, ind: 0, off: 0, fees: 0, fares: 0, health: 0, edu: 0, parking: 0, contracts: 0, other: 0 }, exp: { svc: {}, roads: 0, loans: 0, pension: 0, subsidy: 0, policy: 0, penalty: 0, build: 0 } }; }
+function newAcc() { return { inc: { res: 0, com: 0, ind: 0, off: 0, fees: 0, fares: 0, health: 0, edu: 0, parking: 0, tolls: 0, contracts: 0, other: 0 }, exp: { svc: {}, roads: 0, loans: 0, pension: 0, subsidy: 0, policy: 0, penalty: 0, build: 0 } }; }
 
 function computeWaterDist() {
   const d = R.dWater = new Float32Array(N).fill(99), q = [];
@@ -123,7 +123,7 @@ function canRoad(x, y) {
 function roadCost(x, y, type) {
   const i = idx(x, y), old = G.t.road[i];
   if (old === type) return 0;
-  let c = ROADS[type].cost * (G.t.ter[i] ? 4 : 1);
+  let c = ROADS[type].cost * (G.t.ter[i] ? (devFx('bigworks') ? 2.8 : 4) : 1);
   if (old) c = Math.max(5, c - ROADS[old].cost * 0.5);
   return c;
 }
@@ -178,21 +178,22 @@ function placeService(type, x, y) {
   if (type === 'cityhall') pickMayor();
   return '';
 }
-function placeLine(x, y) {
-  if (!owned(x, y)) return false; const i = idx(x, y);
+// linhas: 1 = alta tensão, 2 = subestação transformadora sobre a linha, 3 = baixa tensão
+function placeLine(x, y, lvl) {
+  if (!owned(x, y)) return false; const i = idx(x, y), v = lvl || 1, c = v === 3 ? 6 : 15;
   if (G.t.road[i] || G.t.bld[i] >= 0 || G.t.line[i]) return false;
-  if (G.cash < 15) return false; G.t.line[i] = 1; G.t.tree[i] = 0; spend(15); markDirty(); return true;
+  if (G.cash < c) return false; G.t.line[i] = v; G.t.tree[i] = 0; spend(c); markDirty(); return true;
 }
 function bulldoze(x, y) {
   if (!owned(x, y)) return false; const i = idx(x, y);
   const b = bldAt(x, y);
-  if (b) { if (b.type !== 'Z') G.cash += Math.round(SV[b.type].cost * 0.25); removeBld(b, 'demolição'); return true; }
+  if (b) { if (b.type !== 'Z') { const rf = Math.round(SV[b.type].cost * 0.25); G.cash += rf; G.acc.inc.refund = (G.acc.inc.refund || 0) + rf; } removeBld(b, 'demolição'); return true; }
   if (G.t.road[i]) {
     if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return false; // mantém a conexão externa
     G.t.road[i] = 0; markDirty(); return true;
   }
   if (G.t.rail[i]) { if ((G.preRail || []).includes(i)) return false; G.t.rail[i] = 0; markDirty(); return true; }
-  if (G.t.line[i]) { G.t.line[i] = 0; markDirty(); return true; }
+  if (G.t.line[i]) { G.t.line[i] = G.t.line[i] === 2 ? 1 : 0; markDirty(); return true; }
   if (G.t.zone[i]) { G.t.zone[i] = 0; return true; }
   if (G.t.tree[i]) { G.t.tree[i] = 0; spend(5); return true; }
   return false;
@@ -253,7 +254,12 @@ function computeNetworks() {
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue;
       const k = idx(nx, ny);
-      if (!R.powerNet[k] && (t.road[k] || t.bld[k] >= 0 || t.line[k])) { R.powerNet[k] = 1; q.push(k); }
+      if (!R.powerNet[k] && (t.road[k] || t.bld[k] >= 0 || t.line[k])) {
+        // alta tensão (linhas) ↔ baixa tensão (vias e prédios): só passa numa subestação ou saindo direto da usina
+        const hvj = (t.line[j] === 1 || t.line[j] === 2) && !t.road[j] && t.bld[j] < 0, hvk = (t.line[k] === 1 || t.line[k] === 2) && !t.road[k] && t.bld[k] < 0;
+        if (hvj !== hvk && !(hvj ? t.line[j] === 2 : (t.line[k] === 2 || isPlantTile(j)))) continue;
+        R.powerNet[k] = 1; q.push(k);
+      }
     }
   }
   R.netDirty = false;
@@ -266,7 +272,7 @@ function bPower(b) {
     if (b.ab) return 0;
     const k = kindOf(b);
     if (k === 'R') return Math.max(0.1, 0.12 * b.hh.length) * e;
-    return ({ C: 0.35, I: 0.7, X: 0.4, O: 0.45 }[k] || 0.3) * b.lv * (b.z === 4 ? 2 : 1) * e;
+    return ({ C: 0.35, I: 0.7, X: 0.4, O: 0.45 }[k] || 0.3) * b.lv * (b.z === 4 || b.z === 11 ? 2 : 1) * e;
   }
   const s = SV[b.type]; if (s.mw || s.c === 'monument' || b.type === 'busstop' || b.type === 'park') return 0;
   return b.w * b.h * 0.25 * e;
@@ -326,7 +332,7 @@ function computeFields() {
   for (const b of G.blds) if (b && b.type === 'Z' && b.hh && b.hh.length) res.push([b.x, b.y, popOf(b)]);
   const popIn = (cx, cy, r) => { let p = 0; for (const [x, y, n] of res) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) p += n; return p; };
   const seats = [0, 0, 0];
-  services2Fields(popIn); sigFields();
+  services2Fields(popIn); sigFields(); services3Fields(popIn);
   R.svcCount = {};
   for (const b of G.blds) {
     if (!b) continue; const s = SV[b.type]; const [cx, cy] = ctr(b);
@@ -352,7 +358,7 @@ function computeFields() {
     if (s.death) addRadial(R.death, cx, cy, s.r, 1.6 * e);
     if (s.c === 'police') addRadial(R.police, cx, cy, s.r, 1.6 * e * Math.min(1, s.cap / Math.max(1, popIn(cx, cy, s.r))));
     if (s.c === 'fire') addRadial(R.fire, cx, cy, s.r, 1.6 * e);
-    if (s.c === 'edu') { addRadial(R['edu' + s.lv], cx, cy, s.r, 1.6 * e); seats[s.lv] += s.seats * Math.min(1.2 * capM(b), e); }
+    if (s.c === 'edu' && s.seats) { addRadial(R['edu' + s.lv], cx, cy, s.r, 1.6 * e); seats[s.lv] += s.seats * Math.min(1.2 * capM(b), e); }
     if (s.c === 'garbage' && !(b.type === 'landfill' && b.used >= s.store * (devFx('compact') ? 1.3 : 1))) addRadial(R.garb, cx, cy, s.r, 1.6 * Math.min(1, e));
     if (s.lv) addRadial(R.park, cx, cy, s.r, s.lv / 10 * Math.min(1, e + 0.3));
     if (s.tour) addRadial(R.tour, cx, cy, s.r, s.tour / 10);
@@ -372,7 +378,8 @@ function computeFields() {
     if (b.type === 'Z' && b.co && (b.co.k === 'I' || b.co.k === 'X') && R.dWater[idx(b.x, b.y)] <= 1) { const w = waterTileNear(b); if (w >= 0) R.wpoll[w] += 0.15 * b.lv; }
   }
   propagateWater();
-  // valor da terra
+  // valor da terra (prédios abandonados derrubam o valor dos vizinhos)
+  const AB = R.abnd = new Float32Array(N); for (const b of G.blds) if (b && b.ab) { const [cx, cy] = ctr(b); addRadial(AB, cx, cy, 3, 14); }
   for (let i = 0; i < N; i++) {
     if (t.ter[i]) { t.lv[i] = 0; continue; }
     t.poll[i] = Math.min(100, t.poll[i]); R.noise[i] = Math.min(100, R.noise[i]); R.crime[i] = Math.min(100, R.crime[i]);
@@ -380,7 +387,7 @@ function computeFields() {
     let v = 16 + Math.min(1, R.health[i]) * 10 + Math.min(1, R.police[i]) * 8 + Math.min(1, R.fire[i]) * 7
       + Math.min(1, R.edu0[i]) * 5 + Math.min(1, R.edu1[i]) * 5 + Math.min(1, R.edu2[i]) * 4
       + Math.min(1.5, R.park[i]) * 14 + Math.min(1, R.comm[i]) * 7 + (dw <= 2 ? 8 : dw <= 4 ? 4 : 0)
-      + (R.powerNet[i] ? 3 : 0) - t.poll[i] * 0.5 - R.noise[i] * 0.22 - R.crime[i] * 0.3;
+      + (R.powerNet[i] ? 3 : 0) - t.poll[i] * 0.5 - R.noise[i] * 0.22 - R.crime[i] * 0.3 - AB[i];
     v = clamp(v, 0, 100);
     t.lv[i] = t.lv[i] * 0.75 + v * 0.25;
   }

@@ -30,6 +30,7 @@ function onDay() {
 }
 function onMonth() {
   const life = citizensMonthly();
+  xpMonthly();
   payLoans();
   for (const c of G.contracts) { c.monthsLeft--; if (!c.monthsLeft) note(`Contrato de ${c.mw} MW encerrado.`, 'info'); }
   G.contracts = G.contracts.filter(c => c.monthsLeft > 0);
@@ -38,8 +39,10 @@ function onMonth() {
   const prev = G.lastAcc; G.lastAcc = G.acc;
   rating(); diagnose(prev, G.lastAcc, life);
   if (G.leftCity && R.leftWhy) { /* contabilizado */ }
-  const h = G.hist, S = R.stats, push = (k, v) => { h[k].push(v); if (h[k].length > 120) h[k].shift(); };
+  const h = G.hist, S = R.stats, push = (k, v) => { (h[k] = h[k] || []).push(v); if (h[k].length > 120) h[k].shift(); };
   push('pop', S.pop); push('cash', G.cash); push('net', totalInc(G.lastAcc) - totalExp(G.lastAcc)); push('unemp', S.unemp || 0); push('happy', S.happy || 0);
+  const hasEdu = S.pop ? ((S.eduCount[2] || 0) + (S.eduCount[3] || 0)) / Math.max(1, S.eduCount.reduce((a, b) => a + b, 0)) : 0;
+  let pl = 0; for (let i = 0; i < N; i++) pl += G.t.poll[i]; push('edu', hasEdu); push('poll', pl / N);
   push('cpi', G.cpi); push('exp', R.mExp || 0); push('imp', R.mImp || 0); push('traffic', R.flow); push('births', life.births); push('deaths', life.deaths); push('tour', R.tourists || 0);
   R.mExp = 0; R.mImp = 0;
   G.acc = newAcc(); G.monthCount++;
@@ -85,7 +88,7 @@ function serialize() {
 function deserialize(s) {
   const o = JSON.parse(s); if (!o || o.v !== 1 || !o.t) throw new Error('save inválido');
   setMapSize(o.W || 64);
-  migrateProgress(o); migrateEconomy(o);
+  migrateProgress(o); migrateEconomy(o); migrateTraffic2(o);
   if (o.vt === undefined) { o.sh = o.hour || 0; o.ticks = (o.day || 0) * 24 + o.sh; o.vt = o.ticks * TICK_VMIN; }   // saves do relógio antigo
   if (!o.t.flow) o.t.flow = o.t.ter.map(v => v ? 3 : 0);
   const noAq = !o.t.aqb; if (noAq) { const n = (o.W || 64) ** 2; o.t.aq = new Array(n).fill(0); o.t.aqb = new Array(n).fill(0); o.t.aqc = new Array(n).fill(0); }
@@ -95,6 +98,7 @@ function deserialize(s) {
   syncClock();
   if (noAq) { const M = { size: W, ter: G.t.ter }; genAquifer(M, G.seed | 0, 0.5); G.t.aqb.set(M.aq); G.t.aq.set(M.aq); }
   if (!G.t.rail.some(v => v)) addRailConnection();
+  migrateHV();
   R.dWater = null; initRuntime(); buildTerrainColors(); computeNetworks(); computeFields(); computeStats(); computeDOut(); trafficDaily(); updateUtilities();
   migrateTransport(); linePaths(); wxInit();
   $('cityName').value = G.name; R.sel = null; R.routeSel = -1;

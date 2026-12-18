@@ -56,14 +56,15 @@ function services2Fields(popIn) {
     if (b.type === 'roaddepot') addRadial(R.rdep, cx, cy, r, 1.6 * e);
   }
   const on = msUnlocked(SV.antenna.ms);
-  for (const b of G.blds) if (b && b.type === 'Z') { const i = idx(b.x, b.y); b.net = on ? (R.net[i] > 0.2 ? 1 : 0) : undefined; }
+  for (const b of G.blds) if (b && b.type === 'Z') { const i = idx(b.x, b.y); b.net = on ? (netV(i) > 0.2 ? 1 : 0) : undefined; }
 }
 // efeito da internet e dos correios na felicidade e nos negócios
-const netF = i => !msUnlocked(SV.antenna.ms) ? 1 : 0.75 + 0.25 * Math.min(1, (R.net ? R.net[i] : 0) / 0.6);
+const netV = i => Math.max(R.net ? R.net[i] : 0, devFx('satlink') ? 0.3 : 0);
+const netF = i => !msUnlocked(SV.antenna.ms) ? 1 : 0.75 + 0.25 * Math.min(1, netV(i) / 0.6);
 const postF = i => 1 + 0.03 * Math.min(1, (R.post ? R.post[i] : 0) / 0.5);
 function hhServiceHappy(i) {
   let h = 0;
-  if (msUnlocked(SV.antenna.ms)) h += (R.net && R.net[i] > 0.2) ? 1 : -3;
+  if (msUnlocked(SV.antenna.ms)) h += netV(i) > 0.2 ? 1 : -3;
   if (R.post && R.post[i] > 0.3) h += 1;
   return h;
 }

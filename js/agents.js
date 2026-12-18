@@ -8,12 +8,13 @@ const SVC_CAP = 80;           // limite de veículos de serviço simultâneos
 const PED_COLS = ['#3a6fd8', '#d64545', '#3f9e6a', '#e0a040', '#8a4fd1', '#2b2b2b', '#e8e8e8', '#c0508a'];
 
 // cache de rotas: invalida quando a malha muda
-function routeC(s, g, truck) {
+function routeC(s, g, truck, prof) {
   const C = R.routeCache || (R.routeCache = { ver: -1, m: new Map() });
   if (C.ver !== R.netVer) { C.ver = R.netVer; C.m.clear(); }
-  const key = s * 1e5 + g * 2 + (truck ? 1 : 0);
+  prof = prof || (truck ? 4 : 0);
+  const key = (s * 1e5 + g * 2 + (truck ? 1 : 0)) * 8 + prof;
   if (C.m.has(key)) return C.m.get(key);
-  const p = findPath(s, g, truck);
+  const p = findPath2(s, g, truck, prof);
   if (C.m.size > 3000) C.m.clear();
   C.m.set(key, p); return p;
 }
@@ -29,7 +30,7 @@ function agentPos(a) {
   const ax = i0 % W + 0.5, ay = ((i0 / W) | 0) + 0.5, bx = i1 % W + 0.5, by = ((i1 / W) | 0) + 0.5;
   let dx = Math.sign(bx - ax), dy = Math.sign(by - ay);
   if (!dx && !dy) { dx = a.ldx || 1; dy = a.ldy || 0; } else { a.ldx = dx; a.ldy = dy; }
-  const lane = a.m === 'walk' ? 0.4 : G.t.road[i0] >= 2 ? 0.2 : 0.15;
+  const lane = a.m === 'walk' ? 0.4 : (ROADS[G.t.road[i0]] && ROADS[G.t.road[i0]].lanes >= 4 ? 0.2 : 0.15) + (a.lo || 0);
   return [ax + (bx - ax) * a.t - dy * lane, ay + (by - ay) * a.t + dx * lane, dx, dy];
 }
 
@@ -47,7 +48,7 @@ function spawnFromTrips(spd) {
     const c = tr.c !== undefined ? G.cits[tr.c] : null;
     const home = tr.from !== undefined ? G.blds[tr.from] : null, dest = tr.to !== undefined ? G.blds[tr.to] : null;
     const why = tr.why || (tr.m === 'truck' ? 'Entrega de carga' : 'Indo trabalhar');
-    const o = { p, m: tr.m, c: tr.c, from: back ? tr.to : tr.from, to: back ? tr.from : tr.to, why: back ? (tr.leisure ? 'Voltando para casa' : 'Voltando do trabalho para casa') : why };
+    const o = { p, m: tr.m, pf: tr.pf, c: tr.c, from: back ? tr.to : tr.from, to: back ? tr.from : tr.to, why: back ? (tr.leisure ? 'Voltando para casa' : 'Voltando do trabalho para casa') : why };
     if (tr.m === 'bus' && tr.ln !== undefined) {
       const L = lineById(tr.ln); if (p.length > 3) newAgent(Object.assign({}, o, { m: 'walk', p: p.slice(0, Math.min(5, p.length)), col: PED_COLS[(tr.c || 0) % PED_COLS.length], why: (back ? 'Voltando: indo ao ponto da ' : 'Indo ao ponto da ') + (L ? L.name : 'linha') }));
     } else if (tr.m === 'taxi') newAgent(Object.assign(o, { m: 'taxi', col: '#f1c40f', why: o.why + ' (de táxi)' }));
@@ -126,7 +127,7 @@ function sicknessHourly() {
     const c = L[ri(L.length)]; if (!c || c.sick) continue;
     const hh = G.hhs[c.hh], b = hh && G.blds[hh.b]; if (!b) continue;
     const i = idx(b.x, b.y);
-    const p = 0.0012 * (1 + G.t.poll[i] / 25 + R.noise[i] / 80 + (c.a > 60 ? 1.5 : 0) + (b.wt ? 0 : 1.5)) * (1.4 - Math.min(1, R.health[i]) * 0.6) * (devFx('vacc') ? 0.75 : 1);
+    const p = 0.0012 * (1 + G.t.poll[i] / 25 + R.noise[i] / 80 + (c.a > 60 ? 1.5 : 0) + (b.wt ? 0 : 1.5)) * (1.4 - Math.min(1, R.health[i]) * 0.6) * (devFx('vacc') ? 0.75 : 1) * specF() * (G.pol.noSmoking ? 0.85 : 1);
     if (rand() < p) { c.sick = G.day + 1; logC(c, 'Ficou doente'); (R.sickQ || (R.sickQ = [])).push(c.id); socEvent('sick', c); }
   }
 }
@@ -226,14 +227,16 @@ function dropAgent(a) {
 
 function updateAgents(dt, spd) {
   if (!R.agents) R.agents = [];
-  if (spd) { spawnFromTrips(spd); spawnLineVehicles(); }
+  if (spd) { spawnFromTrips(spd); spawnLineVehicles(); laneLogic(dt * Math.min(2.5, spd)); }
   const step = dt * 0.0028 * Math.min(2.5, spd || 0);
   for (let k = R.agents.length - 1; k >= 0; k--) {
     const a = R.agents[k], cur = a.p[Math.min(a.i, a.p.length - 1)];
-    a.t += step * (a.m === 'walk' ? 0.32 : a.fly ? (VSPEED[a.m] || 2.6) : a.m === 'bus' && (G.t.rflag[cur] & 4) ? ROADS[G.t.road[cur]].speed : tileSpeed(cur) * (a.m === 'truck' || a.m === 'garbage' ? 0.8 : a.urgent ? 1.5 : 1));
+    a.t += step * (a.m === 'walk' ? 0.32 : a.fly ? (VSPEED[a.m] || 2.6) : a.m === 'bus' && (G.t.rflag[cur] & 4) ? ROADS[G.t.road[cur]].speed : tileSpeed(cur) * (a.m === 'truck' || a.m === 'garbage' ? 0.8 : a.urgent ? 1.5 : 1) * (a.yd ? 0.35 : 1));
     while (a.t >= 1) { a.t -= 1; a.i++; }
     if (!a.fly && !G.t.road[a.p[Math.min(a.i, a.p.length - 1)]]) { dropAgent(a); R.agents.splice(k, 1); continue; }
+    if (R.followAg === a) { const q = agentPos(a); if (q) camTo(q[0], q[1]); }
     if (a.i >= a.p.length - 1) {
+      if (R.followAg === a) R.followAg = null;
       if (a.svc) { if (arrive(a)) continue; R.svcN = Math.max(0, (R.svcN || 1) - 1); }
       R.agents.splice(k, 1);
       if (R.selAgent === a) R.selAgent = null;

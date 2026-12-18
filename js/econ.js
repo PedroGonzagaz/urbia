@@ -11,13 +11,19 @@ function note(txt, type) { G.msgs.unshift({ d: dateStr(), txt, type: type || 'in
 
 function popOf(b) { let p = 0; if (b.hh) for (const h of b.hh) { const x = G.hhs[h]; if (x) p += x.m.length; } return p; }
 function capOf(b) { const r = ZRES[b.z]; return r ? r.c0 + r.c1 * b.lv : 0; }
-function jobsFor(b) { const m = b.z === 4 ? 2 : ZONES[b.z].mixed ? 0.5 : 1; return JOBS[b.co.k][Math.min(3, b.lv) - 1].map(v => Math.ceil(v * m)); }
+const isHiBiz = b => b.z === 4 || b.z === 11;
+// vagas: níveis 1–3 pela tabela; 4 e 5 ampliam o nível 3 em +30% e +60%
+function jobsFor(b) { const m = (isHiBiz(b) ? 2 : ZONES[b.z].mixed ? 0.5 : 1) * (1 + 0.3 * Math.max(0, b.lv - 3)); return JOBS[b.co.k][Math.min(3, b.lv) - 1].map(v => Math.ceil(v * m)); }
+// manutenção do imóvel (por prédio): numa casa uma família paga tudo sozinha
+const bMaint = b => kindOf(b) === 'R' ? (3 + 1.5 * b.lv) * Math.sqrt((b.w || 1) * (b.h || 1)) : 0;
 function bRent(b) {
   const lv = G.t.lv[idx(b.x, b.y)], k = kindOf(b);
-  if (k === "R") { const r = ZRES[b.z] || ZRES[1]; return (r.base + lv * r.lf + r.per * b.lv) * r.mult; }
-  if (k === "C") return (8 + lv * 0.4 + 6 * b.lv) * (b.z === 4 ? 2 : 1);
-  if (k === "O") return 12 + lv * 0.6 + 10 * b.lv;
-  return 8 + lv * 0.2 + 6 * b.lv;
+  // aluguel = (valor da terra × fator da zona + nível) × tamanho do lote × multiplicador de espaço
+  const lot = (b.w || 1) * (b.h || 1);
+  if (k === "R") { const r = ZRES[b.z] || ZRES[1]; return (r.base + lv * r.lf * lot + r.per * b.lv) * r.mult; }
+  if (k === "C") return (8 + lv * 0.4 * lot + 6 * b.lv) * (b.z === 4 ? 2 : 1);
+  if (k === "O") return (12 + lv * 0.6 * lot + 10 * b.lv) * (b.z === 11 ? 2 : 1);
+  return 8 + lv * 0.2 * lot + 6 * b.lv;
 }
 function bName(b) {
   if (!b) return '—';
@@ -52,16 +58,38 @@ function relocateHH(hh, from) {
   const opts = G.blds.filter(b => b && b !== from && b.type === 'Z' && !b.ab && ZONES[b.z].kind === 'R' && b.acc >= 0 && b.hh.length < capOf(b));
   const k = from.hh.indexOf(hh.id); if (k >= 0) from.hh.splice(k, 1);
   if (!opts.length) { G.leftCity = (G.leftCity || 0) + hh.m.length; hh.b = -1; removeHH(hh); return; }
-  const b = pick(opts); hh.b = b.id; b.hh.push(hh.id);
-  for (const id of hh.m) logC(G.cits[id], 'Mudou-se para ' + bName(b));
+  const b = bestHome(hh, opts); hh.b = b.id; b.hh.push(hh.id);
+  for (const id of hh.m) logC(G.cits[id], 'Mudou-se para ' + bName(b) + ' (' + DENS_N[(ZRES[b.z] || ZRES[1]).dens].toLowerCase() + ' densidade, aluguel ' + money(unitRent(b)) + '/dia)');
 }
 
 function eduPick() { const v = rand(), off = (R.stats.vac ? (R.stats.vac[2] + R.stats.vac[3]) > 10 : false) ? 0.12 : 0; return v < 0.32 - off ? 0 : v < 0.76 - off ? 1 : v < 0.95 ? 2 : 3; }
+// a família escolhe a densidade pela riqueza e pelo tamanho, e o imóvel pelo aluguel que cabe no bolso
+const unitRent = b => (bRent(b) + bMaint(b)) / Math.max(1, capOf(b));
+function densPref(wc, size) {
+  // [baixa, média, alta, baixo aluguel]: ricos e famílias grandes querem casa; pobres, baixo aluguel; solteiros, apartamento
+  const big = size >= 4, single = size <= 1;
+  return { L: [0, 0.2, 0.6, 1, 1.4][wc] + (big ? 0.5 : 0) - (single ? 0.3 : 0), M: [0.2, 0.6, 1, 0.8, 0.5][wc] + (big ? 0.2 : 0), H: [0.3, 0.6, 0.8, 0.7, 0.6][wc] + (single ? 0.5 : 0) - (big ? 0.3 : 0), A: [1.6, 1.2, 0.3, 0, 0][wc] };
+}
+function bestHome(hh, opts) {
+  const size = Math.max(1, hh.m.length || hh.sz || 2), wc = wealthClass(hh.cash), pref = densPref(wc, size);
+  const ret = hh.ret || (hh.m.length && hh.m.every(id => G.cits[id] && G.cits[id].a >= 65));
+  if (ret) { pref.A += 1.2; pref.M += 0.3; pref.L -= 0.6; }   // aposentados vivem da pensão: preferem moradia barata e menor
+  const budget = Math.max(6, (hh.inc || hh.expInc || 40) * 0.4);
+  let best = null, bs = -1e9;
+  for (let k = 0; k < Math.min(14, opts.length); k++) {
+    const b = opts.length <= 14 ? opts[k] : opts[ri(opts.length)], dn = (ZRES[b.z] || ZRES[1]).dens, ur = unitRent(b);
+    const s = pref[dn] * 2 - Math.max(0, ur - budget) / budget * 3 + G.t.lv[idx(b.x, b.y)] / 200 * (wc >= 3 ? 1 : 0.2) + rand() * 0.4;
+    if (s > bs) { bs = s; best = b; }
+  }
+  return best || pick(opts);
+}
 function immigrate(n) {
   const avail = G.blds.filter(b => b && b.type === 'Z' && !b.ab && ZONES[b.z].kind === 'R' && b.acc >= 0 && b.hh.length < capOf(b));
   let moved = 0;
   while (n > 0 && avail.length) {
-    const k = ri(avail.length), b = avail[k], hh = newHH(b), last = pick(LAST), r = rand();
+    const r = rand(), sz = r < 0.12 ? 1.6 : r < 0.42 ? 1 : 3.5, cash = 250 + rand() * 700;
+    const b = bestHome({ m: [], sz, cash, ret: r < 0.12, expInc: r < 0.12 ? 25 : sz >= 3 ? 70 : 40 }, avail), k = avail.indexOf(b);
+    const hh = newHH(b), last = pick(LAST); hh.cash = cash;
     const kid = a => newCit(a, a >= 19 ? (rand() < 0.6 ? 2 : 1) : a >= 15 ? 1 : 0, hh, last);
     if (r < 0.12) { const a = 60 + ri(18); newCit(a, eduPick(), hh, last); if (rand() < 0.6) newCit(a - 3 + ri(6), eduPick(), hh, last); }
     else if (r < 0.42) newCit(18 + ri(24), eduPick(), hh, last);
@@ -139,7 +167,9 @@ function growth() {
     if (k === "R" && R.stats.freeCap > 6 + R.stats.pop * 0.04) continue;
     let n = Math.ceil(dm * (4 + R.stats.pop / 400)); const c = cand[k];
     while (n-- > 0 && c.length) {
-      const j = ri(c.length), i = c[j]; c.splice(j, 1);
+      // indústrias preferem o terreno mais barato entre alguns candidatos; os outros tipos, ao acaso
+      let j = ri(c.length); if (k === 'I') for (let t = 0; t < 6; t++) { const q = ri(c.length); if (G.t.lv[c[q]] < G.t.lv[c[j]]) j = q; }
+      const i = c[j]; c.splice(j, 1);
       const x = i % W, y = (i / W) | 0, z = G.t.zone[i];
       if (k === 'R' && G.demand.RD && G.demand.RD[(ZRES[z] || ZRES[1]).dens] < 0.02 && rand() < 0.85) { n++; if (c.length < 2) break; continue; }
       const b = addBld({ type: 'Z', z, x, y, w: 1, h: 1, lv: 1, xp: 0, hh: [], garb: 0, dead: 0, fire: 0, crime: 0, ab: 0, noP: 0, noW: 0, jobs: null });
@@ -157,7 +187,7 @@ function computeStats() {
     if (!c) continue; S.pop++; S.eduCount[c.e]++; S.ages[Math.min(9, (c.a / 10) | 0)]++;
     if (c.a < 18) S.kids++; if (c.a >= 65) S.elderly++; if (c.st) S.students++;
     if (canWork(c)) { S.wf++; if (c.job >= 0) { S.emp++; if (c.jr < c.e) S.under++; } else { S.un++; S.unByE[c.e]++; } }
-    if (c.mode === 'car') S.cars++; else if (c.mode === 'bus') S.bus++; else if (c.mode === 'walk') S.walk++;
+    if (c.mode === 'car') S.cars++; else if (c.mode === 'bus') S.bus++; else if (c.mode === 'walk') S.walk++; else if (c.mode === 'bike') S.bike = (S.bike || 0) + 1;
   }
   for (const b of G.blds) {
     if (!b || b.ab) continue;
@@ -219,7 +249,7 @@ function hhDay(hh) {
     else if (canWork(c)) unemp++;
     if (c.a < 15) kids++;
   }
-  const rent = bRent(b) / capOf(b), sz = hh.m.length / 2.5, F = G.fees;
+  const rent = (bRent(b) + bMaint(b)) / capOf(b), sz = hh.m.length / 2.5, F = G.fees;
   const fP = b.pw ? 1.6 * F.power / 100 * sz : 0, fW = b.wt ? 1.4 * F.water / 100 * sz : 0;
   const fG = 1.0 * F.garbage / 100 * sz * (G.priv.garbage ? 1.6 : 1);
   let stu = 0; for (const id of hh.m) { const c = G.cits[id]; if (c && c.st) stu++; }
@@ -229,8 +259,8 @@ function hhDay(hh) {
   const ratio = G.mk.prev.ratio, cons = units * RETAIL_PRICE * G.cpi * (ratio + (1 - ratio) * 1.15);
   G.mk.today.rd += units;
   let fareSum = 0, taxi = 0; for (const id of hh.m) { const c = G.cits[id]; if (c && c.job >= 0) { if (c.mode === 'bus') fareSum += lineFare(c); else if (c.mode === 'taxi') taxi++; } }
-  const park = R.parkSpots > 0 ? F.parking : 0;
-  const trans = cars * (3 * G.cpi + park) + fareSum * 2 + taxi * 9 * G.cpi;
+  let park = 0; for (const id of hh.m) { const c = G.cits[id]; if (c && c.mode === 'car') park += c.pk || 0; }
+  const trans = cars * 3 * G.cpi + park + fareSum * 2 + taxi * 9 * G.cpi;
   const sur = income - tax - rent - fP - fW - fG - fH - fE - cons - trans;
   hh.cash += sur; hh.sur = hh.sur * 0.8 + sur * 0.2; hh.rent = rent; hh.inc = income; hh.unemp = unemp;
   // receitas do governo
@@ -238,7 +268,7 @@ function hhDay(hh) {
   A.inc.health = (A.inc.health || 0) + fH; A.inc.edu = (A.inc.edu || 0) + fE; G.cash += fH + fE;
   const HF = R.hhFlowT = R.hhFlowT || { n: 0, inc: 0, tax: 0, rent: 0, util: 0, svc: 0, cons: 0, trans: 0 };
   HF.n++; HF.inc += income; HF.tax += tax; HF.rent += rent; HF.util += fP + fW + fG; HF.svc += fH + fE; HF.cons += cons; HF.trans += trans;
-  const fareIn = fareSum * 2 * (G.priv.transport ? 0.15 : 1) + taxi * 1.2, parkIn = cars * park;
+  const fareIn = fareSum * 2 * (G.priv.transport ? 0.15 : 1) + taxi * 1.2, parkIn = park;
   G.cash += tax + gIn + fareIn + parkIn;
   if (tax >= 0) A.inc.res += tax; else A.exp.subsidy -= tax;
   A.inc.fees += gIn; A.inc.fares += fareIn; A.inc.parking += parkIn;
@@ -246,6 +276,9 @@ function hhDay(hh) {
   if (hh.cash > 250 + 120 * hh.m.length && sur > 0) { const inv = sur * 0.4; b.xp += inv; hh.cash -= inv; }
   hh.highRent = rent > Math.max(income, 1) * 0.45;
   hh.bad = (hh.cash < -80 || hh.hap < 22) ? hh.bad + 1 : Math.max(0, hh.bad - 1);
+  // aluguel acima de 45% da renda por semanas: procura um lugar mais barato (ou densidade mais barata)
+  hh.rbd = income > 0 && rent > income * 0.45 ? (hh.rbd || 0) + 1 : Math.max(0, (hh.rbd || 0) - 1);
+  if (hh.rbd > 20 && rand() < 0.08) { hh.rbd = 0; const cheaper = G.blds.filter(o => o && o !== b && o.type === 'Z' && !o.ab && ZONES[o.z].kind === 'R' && o.acc >= 0 && o.hh.length < capOf(o) && unitRent(o) < rent * 0.85); if (cheaper.length) { const k = b.hh.indexOf(hh.id); if (k >= 0) b.hh.splice(k, 1); const nb = bestHome(hh, cheaper); hh.b = nb.id; nb.hh.push(hh.id); for (const id of hh.m) logC(G.cits[id], 'Aluguel pesado demais: mudou-se para ' + bName(nb)); return; } }
   // felicidade: cada fator é registrado (para o painel de fatores e o cartão do morador)
   const hf = {}; const f = (k, v) => { if (v) hf[k] = (hf[k] || 0) + v; };
   if (!b.pw) f('power', -25); if (!b.wt) f('water', -20); if (!b.sw) f('sewage', -8);
@@ -257,8 +290,8 @@ function hhDay(hh) {
   f('fees', -(((F.power + F.water + F.garbage) / 3 - 100) / 8 + (F.health || 0) * 0.6 * [2, 1.5, 1, 0.6, 0.3][wc] + (stu ? (F.edu || 0) * 0.8 * [2, 1.5, 1, 0.6, 0.3][wc] : 0)));
   f('wealth', [-12, -5, 0, 5, 9][wc]); f('jobs', -unemp * 7); f('commute', -(cmN ? cm / cmN : 0) / 6);
   if (hh.highRent) f('rent', -10); if (R.water.q < 0.7) f('waterq', -12);
-  f('landmarks', (R.uniqHappy || 0) + sigHappy(i)); f('social', G.socHap || 0); f('services', hhServiceHappy(i)); f('disaster', disHappy(b));
-  f('policies', (polOn(i, 'neighWatch') ? 1 : 0) + (G.pol.cycling ? 1 : 0) + (devFx('events') && R.park[i] > 0.3 ? 2 : 0) - (G.pol.energySave ? 2 : 0) - (G.pol.waterSave ? 2 : 0) - (G.priv.garbage ? 2 : 0) - (G.priv.transport ? 2 : 0));
+  f('landmarks', (R.uniqHappy || 0) + sigHappy(i)); f('social', G.socHap || 0); f('services', hhServiceHappy(i)); f('disaster', disHappy(b)); f('care', careHappy(hh, i));
+  f('policies', (polOn(i, 'neighWatch') ? 1 : 0) + (G.pol.cycling ? 1 : 0) + (devFx('events') && R.park[i] > 0.3 ? 2 : 0) - (G.pol.energySave ? 2 : 0) - (G.pol.waterSave ? 2 : 0) - (G.pol.noSmoking ? 1 : 0) - (G.priv.garbage ? 2 : 0) - (G.priv.transport ? 2 : 0));
   let h = 62; for (const k in hf) h += hf[k];
   hh.hf = hf; const HA = R.hapAccT = R.hapAccT || { n: 0 }; const w = hh.m.length; HA.n += w; for (const k in hf) HA[k] = (HA[k] || 0) + hf[k] * w;
   hh.hap = hh.hap * 0.7 + clamp(h, 0, 100) * 0.3;
@@ -269,7 +302,10 @@ function coDay(b) {
   const co = b.co; if (b.ab || !co) return;
   const i = idx(b.x, b.y), A = G.acc;
   let wages = 0; for (const id of b.wk) { const c = G.cits[id]; if (c) wages += WAGE[c.jr] * G.wageIdx; }
-  const nW = b.wk.length, eff = (b.pw ? 1 : 0.35) * (b.wt ? 1 : 0.7) * (b.fire ? 0 : 1) * (b.flooded > G.day ? 0.2 : 1);
+  // eficiência: energia, água e trabalhadores com a escolaridade que o cargo exige
+  let eq = 0; for (const id of b.wk) { const c = G.cits[id]; if (c) eq += Math.min(1, (c.e + 1) / (c.jr + 1)); }
+  const nW = b.wk.length; co.eduF = nW ? eq / nW : 1;
+  const eff = (b.pw ? 1 : 0.35) * (b.wt ? 1 : 0.7) * (b.fire ? 0 : 1) * (b.flooded > G.day ? 0.2 : 1) * (0.6 + 0.4 * co.eduF);
   const conn = b.acc >= 0 && R.outComps.has(R.comp[b.acc]);
   const dOut = conn && R.dOut[b.acc] < 1e8 ? R.dOut[b.acc] : 90;
   const heavy = (G.pol.heavyBan || districtPol(i, 'heavyBan')) ? 1.2 : 1;
@@ -288,11 +324,11 @@ function coDay(b) {
   } else if (co.k === 'O') {
     let f = 1; if (districtPol(i, 'tech')) f = R.edu2[i] > 0.2 ? 1.2 : 1.08;
     if (R.edu2[i] > 0.3) f *= 1.05; if (devFx('research')) f *= 1.1;
-    co.q = nW * 2 * eff * lvF * f * netF(i); rev = sell(8, co.q);
+    co.q = nW * 2 * eff * lvF * f * netF(i); rev = sell(co.r ?? 8, co.q);
   }
   if ((co.k === 'I' || co.k === 'X') && G.pol.smokeCtl) rev *= 0.92;
   rev *= revPolF(i, co.k) * sigF(i);
-  const rate = co.k === 'C' ? G.tax.com * (G.pol.smallBiz && b.z === 3 ? 0.7 : 1) : co.k === 'O' ? G.tax.off : co.k === 'X' ? G.tax.ext : (G.tax.ind[co.r] ?? 10);
+  const rate = co.k === 'C' ? comTaxRate() * (G.pol.smallBiz && b.z === 3 ? 0.7 : 1) : (G.tax.ind[co.r] ?? 10);
   const tax = districtPol(i, "incentive") ? 0 : rev * rate / 100 * 0.35;
   const rent = nW ? bRent(b) : bRent(b) * 0.3, profit = rev - inp - trans - wages - rent - tax;
   Object.assign(co, { rev, inp, trans, wages, rent, tax, last: profit });
@@ -303,11 +339,15 @@ function coDay(b) {
   const key = co.k === 'C' ? 'com' : co.k === 'O' ? 'off' : 'ind';
   if (tax >= 0) A.inc[key] += tax; else A.exp.subsidy -= tax;
   if (co.cash > 500 * b.lv && profit > 0) { const inv = profit * 0.4; b.xp += inv; co.cash -= inv; }
+  // contrata e demite: prejuízo seguido corta uma vaga; lucro folgado reabre as vagas cortadas
+  if (co.p < 0 && nW > 1 && rand() < 0.04) {
+    const id = b.wk[b.wk.length - 1], c = G.cits[id]; if (c) { const l = c.jr; quitJob(c); if (b.jobs && b.jobs[l] > 0) b.jobs[l]--; co.cut = (co.cut || 0) + 1; logC(c, 'Foi demitido: ' + bName(b) + ' está no prejuízo'); }
+  } else if (co.cut && co.p > wages * 0.15 && rand() < 0.08) { b.jobs = jobsFor(b); co.cut = 0; }
   if (co.cash < -300 * b.lv - 250 && G.day - b.built > 60) abandon(b, 'falência');
 }
 
 // ---------- Rotinas diárias de cidade ----------
-const LVCOST_R = [1200, 2800, 5600, 11000], LVCOST_B = [3000, 8000];
+const LVCOST_R = [1200, 2800, 5600, 11000], LVCOST_B = [3000, 8000, 16000, 30000];
 function buildingsDaily() {
   const S = R.stats; let uniqHappy = 0;
   R.abandonedToday = 0;
@@ -326,10 +366,10 @@ function buildingsDaily() {
       if (b.lv < 5 && b.xp >= LVCOST_R[b.lv - 1] * (ZRES[b.z] || ZRES[1]).lvc) { b.lv++; b.xp = 0; addXP(b.lv * 10, 'grow'); if (b.co) b.jobs = jobsFor(b); }
       // crime
       let un = 0, wf = 0, poor = 0; for (const hid of b.hh) { const hh = G.hhs[hid]; if (!hh) continue; un += hh.unemp; wf += hh.m.length; if (hh.cash < 300) poor++; }
-      b.crime = clamp(8 + (wf ? un / wf : 0) * 60 + (b.hh.length ? poor / b.hh.length : 0) * 12 - Math.min(1, R.police[i]) * 30, 0, 100); if (devFx('cams')) b.crime *= 0.85; b.crime *= prisonFactor() * crimePolF(i);
+      b.crime = clamp(8 + (wf ? un / wf : 0) * 60 + (b.hh.length ? poor / b.hh.length : 0) * 12 - Math.min(1, R.police[i]) * 30, 0, 100); if (devFx('cams')) b.crime *= 0.85; b.crime *= prisonFactor() * crimePolF(i) * intelF();
     } else {
       if (b.noP > 25 && G.day - b.built > 25) { abandon(b, 'sem energia'); continue; }
-      if (b.co && b.lv < 3 && b.xp >= LVCOST_B[b.lv - 1] * (b.z === 4 ? 2 : 1)) { b.lv++; b.xp = 0; addXP(b.lv * 20, 'grow'); b.jobs = jobsFor(b); }
+      if (b.co && b.lv < 5 && b.xp >= LVCOST_B[b.lv - 1] * (isHiBiz(b) ? 2 : 1)) { b.lv++; b.xp = 0; addXP(b.lv * 20, 'grow'); b.jobs = jobsFor(b); }
       b.crime = clamp(10 - Math.min(1, R.police[i]) * 20 + (k === 'C' ? 6 : 0), 0, 100);
     }
   }
@@ -401,11 +441,13 @@ function cityDailyCosts() {
   for (let i = 0; i < N; i++) {
     const r = G.t.road[i]; if (!r) continue;
     if (!pre[i]) rc += ROADS[r].up * rb;   // vias que vieram com o mapa são mantidas pelo governo estadual
-    const wear = R.loadPrev[i] * 0.000012 * (1 + (R.truckLoad ? R.truckLoad[i] : 0) * 0.002);
+    const wear = R.loadPrev[i] * (devFx('durable') ? 0.0000096 : 0.000012) * (1 + (R.truckLoad ? R.truckLoad[i] : 0) * 0.002);
     G.t.cond[i] = clamp(G.t.cond[i] - wear + 0.0025 * rb + (R.rdep ? Math.min(1, R.rdep[i]) * 0.004 : 0), 0.05, 1);
   }
+  rc += lightsUpkeep() * rb;
+  { const tu = trafoUpkeep() * (G.budget.power ?? 100) / 100; if (tu) { A.exp.svc.power = (A.exp.svc.power || 0) + tu; G.cash -= tu; } }
   A.exp.roads += rc; G.cash -= rc;
-  if (G.pol.smokeDet) { let n = 0; for (const b of G.blds) if (b && b.type === 'Z') n++; A.exp.policy += n * 0.2; G.cash -= n * 0.2; }
+  if (G.pol.smokeDet) { let n = 0; for (const b of G.blds) if (b && b.type === 'Z') n++; const v = n * 0.2 * adminF(); A.exp.policy += v; G.cash -= v; }
 }
 
 // vias pré-colocadas pelo mapa (rodovia de conexão): sem custo de manutenção para a cidade
@@ -508,7 +550,7 @@ function takeLoan(amount, months) {
   if (debt + amount > rt.max) return 'Limite para a nota ' + rt.k + ': ' + money(rt.max - debt);
   const i = rt.rate / 100 / 12, pay = amount * i / (1 - Math.pow(1 + i, -months));
   G.loans.push({ amount, rate: rt.rate, months, left: amount, pay, monthsLeft: months });
-  G.cash += amount; note(`Empréstimo de ${money(amount)} a ${rt.rate}% ao ano (nota ${rt.k}).`, 'info'); return '';
+  G.cash += amount; G.acc.inc.loan = (G.acc.inc.loan || 0) + amount; note(`Empréstimo de ${money(amount)} a ${rt.rate}% ao ano (nota ${rt.k}).`, 'info'); return '';
 }
 function payLoans() {
   for (const l of G.loans) {
@@ -659,4 +701,12 @@ function migrateEconomy(o) {
   const ti = o.tax && o.tax.ind;
   if (ti && ti.length === 4) { const old = ti.slice(); o.tax.ind = new Array(NRES).fill(Math.round(old.reduce((a, b) => a + b, 0) / 4)); old.forEach((v, k) => o.tax.ind[4 + k] = v); }
   if (!o.fees) o.fees = {}; if (o.fees.health === undefined) o.fees.health = 0; if (o.fees.edu === undefined) o.fees.edu = 0;
+  if (o.tax && !o.tax.comR) { o.tax.comR = new Array(NRES).fill(o.tax.com ?? 10); for (const r of IMM) o.tax.ind[r] = o.tax.off ?? o.tax.ind[r]; for (const r of RAW) o.tax.ind[r] = o.tax.ext ?? o.tax.ind[r]; }
+}
+// impostos por recurso: comércio paga pelo que vende; indústria, extração e escritórios pelo que produzem.
+// As médias abaixo só resumem as tabelas para a demanda e os painéis.
+const comTaxRate = () => { const T = G.tax.comR; if (!T) return G.tax.com; let s = 0, w = 0; for (const [r, q] of RETAIL_GOODS) { s += T[r] * q; w += q; } return s / w; };
+function syncTaxAvg() {
+  const T = G.tax, avg = L => L.reduce((a, r) => a + (T.ind[r] ?? 10), 0) / L.length;
+  T.com = comTaxRate(); T.off = avg(IMM); T.ext = avg(RAW);
 }

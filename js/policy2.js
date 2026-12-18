@@ -10,13 +10,14 @@ Object.assign(POLICIES, {
 });
 Object.assign(DPOL, {
   speedLimit: { n: 'Limite de velocidade reduzido', d: 'Só neste distrito: acidentes −40%, ruído −20%, carros mais lentos' },
+  morePatrol: { n: 'Mais patrulhas', d: 'Só neste distrito: crime −15%' },
   lowEmission: { n: 'Zona de baixa emissão', d: 'Só neste distrito: poluição −30%, faturamento −5%; $0,30 por empresa/dia' },
   neighWatch: { n: 'Vigilância comunitária', d: 'Só neste distrito: crime −15%; $0,40 por família/dia' },
   dimLights: { n: 'Iluminação reduzida', d: 'Só neste distrito: energia −6%, crime +12%' },
 });
 const SV_CAT_N = { industryarea: 'Áreas extrativistas', signature: 'Prédios assinatura', unique: 'Prédios únicos', gov: 'Administração', monument: 'Monumentos' };
 const polOn = (i, k) => !!(G.pol[k] || (i >= 0 && districtPol(i, k)));
-function crimePolF(i) { return (polOn(i, 'neighWatch') ? 0.85 : 1) * (polOn(i, 'dimLights') ? 1.12 : 1); }
+function crimePolF(i) { return (polOn(i, 'neighWatch') ? 0.85 : 1) * (polOn(i, 'dimLights') ? 1.12 : 1) * (polOn(i, 'morePatrol') ? 0.85 : 1); }
 const speedPolF = i => polOn(i, 'speedLimit') ? 0.88 : 1;
 const accPolF = i => polOn(i, 'speedLimit') ? 0.6 : 1;
 const noisePolF = i => (polOn(i, 'speedLimit') ? 0.8 : 1) * (polOn(i, 'lowEmission') ? 0.85 : 1);
@@ -31,6 +32,9 @@ function policyDaily() {
     if (b.hh && b.hh.length && polOn(i, 'neighWatch')) cost += 0.4 * b.hh.length;
   }
   if (G.pol.cycling) cost += 0.15 * (R.stats ? R.stats.pop : 0);
+  if (G.pol.noSmoking) cost += 0.05 * (R.stats ? R.stats.pop : 0);
+  if (G.pol.morePatrol) for (const b of G.blds) if (b && SV[b.type] && SV[b.type].c === 'police') cost += SV[b.type].up * 0.25 / 30;
+  cost *= adminF();
   if (cost) { A.exp.policy += cost; G.cash -= cost; }
 }
 
@@ -67,6 +71,7 @@ function xareaBoost(b) {
 const SIG = {
   sigR1: { z: [1, 8], lvl: 4, need: 6, kind: 'R' }, sigR2: { z: [7, 2], lvl: 4, need: 5, kind: 'R' }, sigR3: { z: [10], lvl: 3, need: 5, kind: 'R' },
   sigC: { z: [3, 4, 9], lvl: 3, need: 6, kind: 'C' }, sigI: { z: [5], lvl: 3, need: 6, kind: 'I' }, sigO: { z: [6], lvl: 3, need: 5, kind: 'O' },
+  sigR4: { z: [9], lvl: 4, need: 5, kind: 'R' }, sigC2: { z: [3, 4], lvl: 5, need: 5, kind: 'C' }, sigI2: { z: [5], lvl: 5, need: 5, kind: 'I' }, sigO2: { z: [11], lvl: 5, need: 4, kind: 'O' },
 };
 function sigProgress(type) {
   const g = SIG[type]; let n = 0;
@@ -106,6 +111,10 @@ function drawSpecial2(b, B, T, s, now, detail) {
     return true;
   }
   if (T === 'sigI') { const t = box(sub(B, 0.05, 0.7, 0.1, 0.9), 22, '#c7a46a'); for (let k = 0; k < 3; k++) box(sub(B, 0.1 + k * 0.18, 0.22 + k * 0.18, 0.15, 0.3), 14, '#3bb273', t); box(sub(B, 0.75, 0.95, 0.3, 0.7), 34, '#e8e1d0'); return true; }
+  if (T === 'sigR4') { const t = box(sub(B, 0.05, 0.95, 0.05, 0.95), 10, '#e8c27a'); box(sub(B, 0.12, 0.88, 0.12, 0.88), 34, '#9fd6c6', t); if (detail) windows(sub(B, 0.12, 0.88, 0.12, 0.88), B.h + t + 4, 28, 0, 0, '#fff', true, b.id); return true; }
+  if (T === 'sigC2') { const t = box(sub(B, 0.05, 0.95, 0.08, 0.92), 18, '#e07a5f'); box(sub(B, 0.3, 0.7, 0.3, 0.7), 12, '#f2cc8f', t); return true; }
+  if (T === 'sigI2') { const t = box(sub(B, 0.05, 0.6, 0.1, 0.9), 20, '#a8b5a2'); box(sub(B, 0.65, 0.95, 0.1, 0.45), 30, '#d8e2dc'); box(sub(B, 0.65, 0.95, 0.55, 0.9), 16, '#3bb273'); for (let k = 0; k < 4; k++) box(sub(B, 0.1 + k * 0.12, 0.18 + k * 0.12, 0.2, 0.3), 6, '#7fe0ff', t); return true; }
+  if (T === 'sigO2') { const t = box(sub(B, 0.12, 0.88, 0.12, 0.88), 90, '#5c7fa3'); if (detail) windows(sub(B, 0.12, 0.88, 0.12, 0.88), B.h + 4, 84, 0, 0, '#dfe9f3', true, b.id); box(sub(B, 0.35, 0.65, 0.35, 0.65), 14, '#c9d6e3', t); return true; }
   if (T === 'sigO') { const t = box(sub(B, 0.15, 0.85, 0.15, 0.85), 70, '#8fb7d9'); if (detail) windows(sub(B, 0.15, 0.85, 0.15, 0.85), B.h + 4, 64, 0, 0, '#fff', true, b.id); const p = P(b.x + 1, b.y + 1, t + 2); ctx.strokeStyle = '#ccc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], p[1] - 18); ctx.stroke(); return true; }
   if (XAREA[T]) {
     const t = box(sub(B, 0.05, 0.55, 0.1, 0.8), 16, col);

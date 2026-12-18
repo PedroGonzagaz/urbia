@@ -249,7 +249,7 @@ function render(now) {
   for (let c = 0; c < cells.length; c += 4) {
     const x = cells[c], y = cells[c + 1], tu = cells[c + 2], tv = cells[c + 3], i = idx(x, y);
     if (t.tree[i] && t.bld[i] < 0 && !t.road[i] && !V) drawTree(i, x, y, detail);
-    if (t.line[i]) drawPole(x, y);
+    if (t.line[i]) { drawPole(x, y); if (t.line[i] === 2) drawTrafo(x, y); }
     const id = t.bld[i];
     if (id >= 0) {
       const b = G.blds[id];
@@ -337,8 +337,8 @@ function drawRoad(i, x, y, detail, V) {
   const deg = con.filter(Boolean).length;
   if (br) { const a = P(x + 0.5, y + 0.5), b = P(x + 0.5, y + 0.5, br + 2); ctx.fillStyle = '#6b6b66'; ctx.fillRect(a[0] - 3, b[1], 6, a[1] - b[1] + 4); }
   wrect(x, y, x + 1, y + 1, br ? '#9a9890' : V ? '#7b8188' : '#bdb8ac', br);
-  const asph = V ? '#4a4f55' : ['', '#5a5e64', '#4c5056', '#44484d', '#393c41', '#55595f', '#c9b48e'][r];
-  const ins = r === 1 || r === 5 || r === 6 ? 0.16 : r === 4 ? 0.04 : 0.1;
+  const asph = V ? '#4a4f55' : ['', '#5a5e64', '#4c5056', '#44484d', '#393c41', '#55595f', '#c9b48e', '#54585e', '#4e5258', '#3d4045'][r];
+  const ins = r === 1 || r === 5 || r === 6 ? 0.16 : r === 7 || r === 9 ? 0.13 : r === 4 ? 0.04 : r === 8 ? 0.09 : 0.1;
   wrect(x + ins, y + ins, x + 1 - ins, y + 1 - ins, asph, br);
   if (con[0]) wrect(x + 1 - ins, y + ins, x + 1, y + 1 - ins, asph, br);
   if (con[1]) wrect(x, y + ins, x + ins, y + 1 - ins, asph, br);
@@ -360,6 +360,9 @@ function drawRoad(i, x, y, detail, V) {
   if (r === 1) line('rgba(255,255,255,0.6)', [5, 5], 0);
   else if (r === 5) line('rgba(255,255,255,0.75)', [], 0.12);
   else if (r === 6) line('rgba(140,110,70,0.5)', [2, 3], 0);
+  else if (r === 7) line('rgba(255,255,255,0.7)', [7, 4], 0);
+  else if (r === 8) { line('rgba(255,255,255,0.75)', [], 0); line('rgba(255,255,255,0.45)', [5, 5], 0.18); line('rgba(255,255,255,0.45)', [5, 5], -0.18); }
+  else if (r === 9) { line('#e8c547', [], 0.12); line('rgba(255,255,255,0.6)', [4, 4], 0); }
   else if (r === 2) { line('#e8c547', [], 0.03); line('#e8c547', [], -0.03); }
   else { line('#e8c547', [], 0.035); line('#e8c547', [], -0.035); line('rgba(255,255,255,0.55)', [5, 5], 0.22); line('rgba(255,255,255,0.55)', [5, 5], -0.22); }
 }
@@ -378,6 +381,7 @@ function drawPole(x, y) {
   const t = G.t, p = P(x + 0.5, y + 0.5);
   ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1;
   for (const [dx, dy] of NB) { const nx = x + dx, ny = y + dy; if (inb(nx, ny) && (t.line[idx(nx, ny)] || t.bld[idx(nx, ny)] >= 0)) { const q = P(x + 0.5 + dx * 0.5, y + 0.5 + dy * 0.5, 20); ctx.beginPath(); ctx.moveTo(p[0], p[1] - 22); ctx.lineTo(q[0], q[1]); ctx.stroke(); } }
+  if (t.line[idx(x, y)] === 3) { ctx.fillStyle = '#6b6b6b'; ctx.fillRect(p[0] - 1, p[1] - 16, 2, 16); return; }
   ctx.fillStyle = '#5c4630'; ctx.fillRect(p[0] - 1.5, p[1] - 24, 3, 24); ctx.fillRect(p[0] - 6, p[1] - 23, 12, 2);
 }
 
@@ -445,7 +449,7 @@ function drawBld(b, B, now, detail, V) {
       for (let s = 0; s < 4; s++) { const ua = S.u0 + (S.u1 - S.u0) * s / 4, ub = S.u0 + (S.u1 - S.u0) * (s + 1) / 4; quad(Q(ua, S.v1, h0), Q(ub, S.v1, h0), Q(ub, S.v1 + 0.06, h0 - 3), Q(ua, S.v1 + 0.06, h0 - 3), s % 2 ? '#fff' : aw); }
     }
   } else if (k === 'O') {
-    const ht = 34 + lv * 20, g = ['#58c4d6', '#4aaec4', '#7fd3e0'][(hv * 3) | 0], S = inset(B, 0.14);
+    const ht = b.z === 11 ? 34 + lv * 20 : 14 + lv * 7, g = ['#58c4d6', '#4aaec4', '#7fd3e0'][(hv * 3) | 0], S = inset(B, b.z === 11 ? 0.14 : 0.1);
     top = isoBox(S, ht, shade2(g, 0.75), g, shade2(g, 0.72));
     if (detail) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; for (let hh = S.h + S.dh + 6; hh < top; hh += 7) { const a = Q(S.u0, S.v1, hh), m = Q(S.u1, S.v1, hh), c = Q(S.u1, S.v0, hh); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(m[0], m[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); } }
     if (detail) windows(S, S.h + S.dh + 4, ht - 6, 0, 0, '#fff', true, b.id);
@@ -473,14 +477,14 @@ function bldHeight(b) {
   if (b.type !== 'Z') return { cityhall: 26, coal: 28, incin: 26, clinic: 20, hospital: 38, cremat: 18, police: 20, policehq: 34, fire: 20, school: 18, high: 24, univ: 32, busdepot: 14, theater: 32, cathedral: 48, fusion: 44, medcenter: 48, eduhub: 48, nuclear: 26, stadium: 22 }[b.type] || (SV[b.type] && SV[b.type].c === 'parks' ? 2 : 10);
   const k = kindOf(b), lv = b.lv;
   const zs = k === 'R' ? (ZRES[b.z] || ZRES[1]).st : '';
-  return k === 'R' ? (zs === 'house' || zs === 'row' ? 12 + lv * 3 : zs === 'apt' ? 22 + lv * 13 : 14 + lv * 6) : k === 'C' ? (b.z === 4 ? 26 + lv * 15 : 11 + lv * 5) : k === 'O' ? 34 + lv * 20 : k === 'X' ? 6 : 13 + lv * 5;
+  return k === 'R' ? (zs === 'house' || zs === 'row' ? 12 + lv * 3 : zs === 'apt' ? 22 + lv * 13 : 14 + lv * 6) : k === 'C' ? (b.z === 4 ? 26 + lv * 15 : 11 + lv * 5) : k === 'O' ? (b.z === 11 ? 34 + lv * 20 : 14 + lv * 7) : k === 'X' ? 6 : 13 + lv * 5;
 }
 
 // ícones de alerta: forma e cor próprias do Urbia (círculo colorido com símbolo)
 const ISSUE = {
   power: ['⚡', '#f2b705', 'Sem energia'], water: ['💧', '#3b8fd9', 'Sem água'], sewage: ['⇣', '#8a6a44', 'Sem esgoto'], net: ['📶', '#7b68ee', 'Sem internet'],
   garbage: ['🗑', '#8a7350', 'Lixo acumulado'], dead: ['✝', '#555', 'Falecido aguardando'], sick: ['✚', '#e0567a', 'Morador doente'], crime: ['!', '#c0392b', 'Crime'],
-  rent: ['$', '#e67e22', 'Aluguel alto'], customers: ['🛒', '#4a8ef0', 'Poucos clientes'], workers: ['👷', '#16a085', 'Sem trabalhadores'], noise: ['♪', '#9b59b6', 'Barulho'],
+  rent: ['$', '#e67e22', 'Aluguel alto'], customers: ['🛒', '#4a8ef0', 'Poucos clientes'], workers: ['👷', '#16a085', 'Sem trabalhadores'], eduwk: ['🎓', '#d68910', 'Falta de trabalhadores escolarizados'], noise: ['♪', '#9b59b6', 'Barulho'],
   abandoned: ['✕', '#6d6458', 'Abandonado'], fire: ['🔥', '#ff4a1a', 'Incêndio'],
 };
 function bIssue(b) {
@@ -492,6 +496,7 @@ function bIssue(b) {
   if (b.net === 0 && G.day - b.built > 10) return 'net';
   if (b.co && b.co.k === 'C' && b.co.util < 0.45 && G.day - b.built > 5) return 'customers';
   if (b.co && b.jobs && b.wk.length === 0 && G.day - b.built > 5) return 'workers';
+  if (b.co && b.co.eduF !== undefined && b.co.eduF < 0.75 && G.day - b.built > 10) return 'eduwk';
   if (b.hh && b.hh.some(h => G.hhs[h] && G.hhs[h].highRent)) return 'rent';
   if (kindOf(b) === 'R' && R.noise[idx(b.x, b.y)] > 55) return 'noise';
   return '';

@@ -8,7 +8,7 @@ const HFN = {
   fees: ['Tarifas', 'Tarifas de serviços e taxas'], wealth: ['Renda', 'Empregos melhores e mais escolaridade'], jobs: ['Desemprego', 'Zoneie comércio, indústria e escritórios'],
   commute: ['Tempo de deslocamento', 'Transporte público e vias melhores'], rent: ['Aluguel alto', 'Zonas de baixo aluguel e mais oferta'], waterq: ['Água contaminada', 'Esgoto rio acima de uma bomba'],
   landmarks: ['Marcos da cidade', 'Prédios únicos e assinatura'], social: ['Clima nas redes', 'O humor da Rede social'], services: ['Internet e correio', 'Antenas e agências'],
-  disaster: ['Desastres', 'Danos de granizo ou enchente'], policies: ['Políticas', 'Efeito das políticas e concessões'],
+  disaster: ['Desastres', 'Danos de granizo ou enchente'], care: ['Creche', 'Creches perto das famílias com crianças pequenas'], policies: ['Políticas', 'Efeito das políticas e concessões'],
 };
 // ---------- painel ----------
 function renderHappiness() {

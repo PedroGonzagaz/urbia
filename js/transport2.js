@@ -61,7 +61,7 @@ function seaTile(b) { let r = -1; perimeter(b.x, b.y, b.w, b.h, (x, y) => { if (
 function newLine(kind) {
   G.lines = G.lines || []; G.lineSeq = (G.lineSeq || 0) + 1;
   const n = G.lines.filter(l => l.kind === kind).length + 1;
-  const L = { id: G.lineSeq, kind, name: `${LK[kind].n} ${n}`, col: LINE_COLS[(G.lineSeq - 1) % LINE_COLS.length], stops: [], fleet: kind === 'bus' ? 3 : 2, fare: kind === 'train' ? 5 : kind === 'metro' ? 3 : 2, riders: 0, ridersToday: 0 };
+  const L = { id: G.lineSeq, kind, name: `${LK[kind].n} ${n}`, col: LINE_COLS[(G.lineSeq - 1) % LINE_COLS.length], stops: [], fleet: kind === 'bus' ? 3 : 2, fare: kind === 'train' ? 5 : kind === 'metro' ? 3 : 2, riders: 0, ridersToday: 0, hrs: '24h' };
   return L;
 }
 function lineAddStop(L, b) {
@@ -93,12 +93,20 @@ function linePaths() {
       const p = segPath(L.kind, a, b); if (!p) { L.ok = false; break; }
       L.path.push(...(L.path.length ? p.slice(1) : p));
     }
+    L.st = st;
     if (L.ok) {
       L.cyc = L.path.length / LK[L.kind].speed * 0.9;
       const bit = k < 32 ? 1 << k : 0, r = LK[L.kind].catch;
       for (const b of st) { const [cx, cy] = ctr(b); for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) if (inb(x, y) && Math.abs(x - cx) + Math.abs(y - cy) <= r) R.lineMask[idx(x, y)] |= bit; }
     }
   });
+  // baldeação: duas linhas se conectam quando uma parada de uma está a até 3 quadras de uma parada da outra
+  const LS = G.lines || [];
+  LS.forEach(L => { L.xm = 0; });
+  for (let a = 0; a < LS.length && a < 32; a++) for (let b = a + 1; b < LS.length && b < 32; b++) {
+    const A = LS[a], B = LS[b]; if (!A.ok || !B.ok) continue;
+    if (A.st.some(s => B.st.some(t => s.id === t.id || Math.abs(ctr(s)[0] - ctr(t)[0]) + Math.abs(ctr(s)[1] - ctr(t)[1]) <= 3))) { A.xm |= 1 << b; B.xm |= 1 << a; }
+  }
 }
 // tempo de espera: metade do intervalo entre veículos + lotação
 function lineWait(L) {
@@ -106,6 +114,10 @@ function lineWait(L) {
   const crowd = Math.max(0, (L.riders || 0) / Math.max(1, fleet * LK[L.kind].cap * 1.2) - 1);
   return 1 + head / 4 + crowd * 20;
 }
+// horário de operação: dia (6h–22h), 24h ou só nos picos (6h–10h e 16h–20h)
+const LHRS = { '24h': { n: '24 horas', up: 1, w: 1 }, dia: { n: 'Dia (6h–22h)', up: 0.75, w: 1 }, pico: { n: 'Só picos', up: 0.45, w: 1.35 } };
+const lineHrs = L => LHRS[L.hrs || '24h'] || LHRS['24h'];
+function lineOpen(L, h) { const k = L.hrs || '24h'; if (k === '24h') return true; if (k === 'dia') return h >= 6 && h < 22; return (h >= 6 && h < 10) || (h >= 16 && h < 20); }
 // ônibus e bondes precisam de garagem; a capacidade da garagem limita a frota
 function fleetEff(kind) {
   if (kind === 'bus') { const need = (G.lines || []).filter(l => l.kind === 'bus').reduce((a, l) => a + l.fleet, 0); return need ? Math.min(1, (R.buses || 0) / need) : 1; }
@@ -113,39 +125,65 @@ function fleetEff(kind) {
   return 1;
 }
 // melhor linha para ir de casa ao trabalho (retorna [custo, tempo, linha])
-function bestTransit(hAcc, wAcc, time, wt, wm) {
+// ns = trabalha no turno da noite: só linhas 24h servem
+const XFER_MIN = 6;
+const rideT = (L, time) => time / LK[L.kind].speed * (L.kind === 'bus' ? (devFx('ticket') ? 1.05 : 1.15) : 0.95);
+const lFare = L => G.pol.freeTransit ? 0 : L.fare * (G.priv.transport ? 1.4 : 1);
+function lineUsable(L, k, ns) { return k < 32 && L.ok && fleetEff(L.kind) > 0 && (!ns || (L.hrs || '24h') === '24h'); }
+function bestTransit(hAcc, wAcc, time, wt, wm, ns) {
   if (!R.lineMask || !G.lines || !G.lines.length) return null;
-  const m = R.lineMask[hAcc] & R.lineMask[wAcc]; if (!m) return null;
+  const mh = R.lineMask[hAcc], mw = R.lineMask[wAcc]; if (!mh || !mw) return null;
+  const m = mh & mw, LS = G.lines;
   let best = null;
-  G.lines.forEach((L, k) => {
-    if (k >= 32 || !(m & (1 << k)) || !L.ok) return;
-    if (fleetEff(L.kind) <= 0) return;
-    const ride = time / LK[L.kind].speed * (L.kind === 'bus' ? (devFx('ticket') ? 1.05 : 1.15) : 0.95), t = ride + lineWait(L) + 1;
-    const fare = G.pol.freeTransit ? 0 : L.fare * (G.priv.transport ? 1.4 : 1);
-    const cost = t * wt + fare * wm * 2 + 2;
+  LS.forEach((L, k) => {
+    if (!(m & (1 << k)) || !lineUsable(L, k, ns)) return;
+    const t = rideT(L, time) + lineWait(L) * lineHrs(L).w + 1;
+    const cost = t * wt + lFare(L) * wm * 2 + 2;
     if (!best || cost < best[0]) best = [cost, t, L];
+  });
+  if (best) return best;
+  // uma baldeação: linha A perto de casa, linha B perto do trabalho, A e B com paradas próximas
+  LS.forEach((A, a) => {
+    if (!(mh & (1 << a)) || !lineUsable(A, a, ns) || !A.xm) return;
+    LS.forEach((B, b) => {
+      if (b === a || !(mw & (1 << b)) || !(A.xm & (1 << b)) || !lineUsable(B, b, ns)) return;
+      const ride = (rideT(A, time) + rideT(B, time)) * 0.6;
+      const t = ride + lineWait(A) * lineHrs(A).w + lineWait(B) * lineHrs(B).w + XFER_MIN + 1;
+      const cost = t * wt + (lFare(A) + lFare(B)) * wm * 2 + 2;
+      if (!best || cost < best[0]) best = [cost, t, A, B];
+    });
   });
   return best;
 }
-function lineFare(c) { const L = lineById(c.tl); const f = L ? L.fare : G.fees.fare; return G.pol.freeTransit ? 0 : f * (G.priv.transport ? 1.4 : 1); }
+function lineFare(c) { const L = lineById(c.tl); const f = (L ? L.fare : G.fees.fare) + ((c.tl2 && lineById(c.tl2)) ? lineById(c.tl2).fare : 0); return G.pol.freeTransit ? 0 : f * (G.priv.transport ? 1.4 : 1); }
 
 // ---------- operação diária: passageiros, custos, conexões externas e carga ----------
 function transportDaily() {
   linePaths();
   let up = 0;
-  for (const L of G.lines || []) { L.riders = L.ridersToday || 0; L.ridersToday = 0; L.hist = (L.hist || []).concat([Math.round(L.riders)]).slice(-30); up += L.fleet * LK[L.kind].up * (L.ok ? 1 : 0.3); }
-  if (up) { const v = up * (G.budget.transport ?? 100) / 100 * (devUp('transport')); G.cash -= v; G.acc.exp.svc.transport = (G.acc.exp.svc.transport || 0) + v; }
+  const bm = (G.budget.transport ?? 100) / 100 * devUp('transport');
+  for (const L of G.lines || []) {
+    L.riders = L.ridersToday || 0; L.ridersToday = 0; L.xr = L.xferToday || 0; L.xferToday = 0;
+    L.hist = (L.hist || []).concat([Math.round(L.riders)]).slice(-30);
+    L.cost = L.fleet * LK[L.kind].up * (L.ok ? 1 : 0.3) * lineHrs(L).up * bm;
+    L.rev = L.riders * lFare(L) * 2; L.profit = L.rev - L.cost;
+    L.ph = (L.ph || []).concat([Math.round(L.profit)]).slice(-30);
+    up += L.cost;
+  }
+  if (up) { G.cash -= up; G.acc.exp.svc.transport = (G.acc.exp.svc.transport || 0) + up; }
   // táxis
   let taxis = 0; for (const b of G.blds) if (b && b.type === 'taxidepot') taxis += 12 * capM(b) * Math.min(1.15, b.eff ?? 1);
   R.taxis = taxis; R.taxiRiders = R.taxiToday || 0; R.taxiToday = 0;
   // conexões externas
-  const X = R.ext = { rail: false, sea: false, air: false, cargoRail: [], port: [], airport: [] };
+  const X = R.ext = { rail: false, sea: false, seaPax: false, air: false, airCargo: [], cargoRail: [], port: [], airport: [] };
   for (const b of G.blds) {
     if (!b || !SV[b.type]) continue;
     if (b.type === 'trainstation' || b.type === 'cargoterm' || b.type === 'hub') { const r = railNear(b.x, b.y, b.w, b.h); const p = r >= 0 ? railToEdge(r) : null; b.ext = undefined; b.rail = p ? p : null; if (p) { if (b.type === 'cargoterm') X.cargoRail.push(b); else X.rail = true; } }
     if (b.type === 'port') { const w = seaTile(b), p = w >= 0 ? waterToEdge(w) : null; b.sea = p; if (p) { X.sea = true; X.port.push(b); } }
+    if (b.type === 'ferry') { const w = seaTile(b), p = w >= 0 ? waterToEdge(w) : null; b.sea = p; if (p) X.seaPax = true; }
     if (b.type === 'airport' && b.pw) { X.air = true; X.airport.push(b); }
   }
+  if (X.air) for (const b of G.blds) if (b && b.type === 'aircargo' && b.pw) X.airCargo.push(b);
 }
 // carga: cada indústria escolhe o modal mais barato para exportar (caminhão até a borda, trem ou navio)
 function freightChoice(b) {
@@ -154,15 +192,18 @@ function freightChoice(b) {
   let best = { f: 1, mode: 'truck', cost: dTruck };
   for (const t of R.ext.cargoRail) { const d = Math.abs(t.x - b.x) + Math.abs(t.y - b.y), c = d * 1.1 + 6 + 0.25 * dTruck; if (c < best.cost) best = { mode: 'rail', cost: c, t }; }
   for (const t of R.ext.port) { const d = Math.abs(t.x - b.x) + Math.abs(t.y - b.y), c = d * 1.1 + 8 + 0.12 * dTruck; if (c < best.cost) best = { mode: 'sea', cost: c, t }; }
+  const val = b.co ? BASE_PRICE[b.co.r] : 0;   // avião só compensa para carga cara
+  if (val >= 55) for (const t of R.ext.airCargo) { const d = Math.abs(t.x - b.x) + Math.abs(t.y - b.y), c = d * 1.1 + 3 + 0.08 * dTruck; if (c < best.cost) best = { mode: 'air', cost: c, t }; }
   best.f = Math.max(0.45, best.cost / dTruck); return best;
 }
-const tourismExt = () => R.ext ? 1 + (R.ext.rail ? 0.25 : 0) + (R.ext.sea ? 0.3 : 0) + (R.ext.air ? 0.6 : 0) : 1;
+const tourismExt = () => R.ext ? 1 + (R.ext.rail ? 0.25 : 0) + (R.ext.seaPax ? 0.3 : 0) + (R.ext.air ? 0.6 : 0) : 1;
 
 // ---------- veículos das linhas e da carga na tela ----------
 function spawnLineVehicles() {
   if (!G.lines || !G.lines.length) return;
   for (const L of G.lines) {
     if (!L.ok || L.path.length < 2) continue;
+    if (!lineOpen(L, G.hour)) { R.agents = R.agents.filter(a => a.line !== L.id || a.i < a.p.length * 0.9); continue; }
     const want = Math.min(Math.ceil(L.fleet * fleetEff(L.kind)), 3 + Math.round(L.fleet / 3));
     let have = 0; for (const a of R.agents) if (a.line === L.id) have++;
     if (have >= want || rand() > 0.02) continue;
@@ -230,7 +271,10 @@ function renderTransport(tab) {
   const L = G.lines || [];
   if (!L.length && !NL) h += '<p class="sub">Nenhuma linha. Construa paradas (em Transporte) e crie uma linha aqui.</p>';
   h += L.map(l => `<div class="line"><div class="lh"><i style="background:${l.col}"></i><input data-ln="${l.id}" value="${esc(l.name)}"><small>${LK[l.kind].n} · ${l.stops.length} paradas${l.ok ? '' : ' · <span class="neg">rota interrompida</span>'}</small><button class="mini" data-ld="${l.id}">Excluir</button></div>
-    <div class="kv"><span>Passageiros/dia</span><b>${Math.round(l.riders || 0)}</b><span>Espera média</span><b>${l.ok ? Math.round(lineWait(l)) + ' min' : '—'}</b><span>Custo/dia</span><b>${money(l.fleet * LK[l.kind].up)}</b><span>Receita/dia (aprox.)</span><b>${money((l.riders || 0) * l.fare * 2)}</b></div>
+    <div class="kv"><span>Passageiros/dia</span><b>${Math.round(l.riders || 0)}${l.xr ? ' (' + Math.round(l.xr) + ' com baldeação)' : ''}</b><span>Espera média</span><b>${l.ok ? Math.round(lineWait(l) * lineHrs(l).w) + ' min' : '—'}</b>
+    <span>Receita/dia</span><b>${money(l.rev ?? 0)}</b><span>Custo/dia</span><b>${money(l.cost ?? l.fleet * LK[l.kind].up)}</b><span>Lucro/dia</span><b class="${(l.profit ?? 0) >= 0 ? 'pos' : 'neg'}">${money(l.profit ?? 0)}</b>
+    <span>Agora</span><b>${lineOpen(l, G.hour) ? 'Operando' : 'Fora do horário'}</b><span>Conexões</span><b>${(G.lines || []).filter((o, j) => l.xm & (1 << j)).map(o => esc(o.name)).join(', ') || 'nenhuma'}</b></div>
+    <div class="row" style="gap:4px;margin:4px 0">${Object.entries(LHRS).map(([k, v]) => `<button class="mini${(l.hrs || '24h') === k ? ' on' : ''}" data-lhrs="${l.id}|${k}" title="Custo ×${v.up}">${v.n}</button>`).join('')}</div>
     ${slider('lf_' + l.id, 'Frota', l.fleet, 1, 30, 1, '')}${slider('lp_' + l.id, 'Tarifa', l.fare, 0, 12, 0.5, '$')}
     <div class="row">${LINE_COLS.map(c => `<button class="sw8" data-lcol="${l.id}|${c}" style="background:${c}"></button>`).join('')}</div></div>`).join('');
   return h;
@@ -239,6 +283,7 @@ function transportClick(b) {
   if (b.dataset.nl) { R.newLine = newLine(b.dataset.nl); TOOL = { k: 'tline' }; CAT = null; renderPanel(true); toast('Clique nas paradas em ordem; clique em Concluir quando terminar.', 'info'); return true; }
   if (b.dataset.lf) { const e = finishLine(R.newLine); if (e) toast(e, 'bad'); else { R.newLine = null; TOOL = { k: 'inspect' }; } renderPanel(true); return true; }
   if (b.dataset.lc) { R.newLine = null; TOOL = { k: 'inspect' }; renderPanel(true); return true; }
+  if (b.dataset.lhrs) { const [id, k] = b.dataset.lhrs.split('|'); const l = lineById(+id); if (l) l.hrs = k; renderPanel(true); return true; }
   if (b.dataset.ld) { deleteLine(+b.dataset.ld); renderPanel(true); return true; }
   if (b.dataset.lcol) { const [id, c] = b.dataset.lcol.split('|'); const l = lineById(+id); if (l) l.col = c; for (const a of R.agents) if (a.line === +id) a.col = c; renderPanel(true); return true; }
   return false;

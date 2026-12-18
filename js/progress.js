@@ -19,7 +19,7 @@ const xpRoad = type => ROADS[type].cost / 10;
 const xpService = s => s.cost / 40 + (s.unique ? 300 : 0) + (s.c === 'monument' ? 1500 : 0);
 function checkMilestones() {
   while (G.ms < MILESTONES.length - 1 && (G.xp || 0) >= MILESTONES[G.ms + 1].xp) {
-    G.ms++; const m = MILESTONES[G.ms]; G.cash += m.bonus || 0; G.devPts = (G.devPts || 0) + (m.pts || 0);
+    G.ms++; const m = MILESTONES[G.ms]; G.cash += m.bonus || 0; G.acc.inc.bonus = (G.acc.inc.bonus || 0) + (m.bonus || 0); G.devPts = (G.devPts || 0) + (m.pts || 0);
     const un = [...Object.values(SV).filter(s => s.ms === G.ms).map(s => s.n), ...Object.values(ZONES).filter(z => z.ms === G.ms).map(z => z.n), ...Object.values(ROADS).filter(z => z.ms === G.ms).map(z => z.n)];
     const feat = Object.entries(FEATURES).filter(([k, v]) => v === G.ms).map(([k]) => ({ districts: 'distritos', loans: 'empréstimos', policies: 'políticas', contracts: 'contratos de energia', ppp: 'parcerias público-privadas' })[k]);
     note(`Marco ${G.ms} atingido: ${m.n}! Bônus de ${money(m.bonus || 0)} e ${m.pts} ponto(s) de desenvolvimento. ${[...un, ...feat].length ? 'Desbloqueado: ' + [...un, ...feat].join(', ') + '. ' : ''}${m.plots > MILESTONES[G.ms - 1].plots ? 'Pode comprar até ' + m.plots + ' terrenos extras.' : ''}`, 'good');
@@ -72,3 +72,5 @@ function migrateProgress(o) {
   o.xp = Math.max(o.xp || 0, MILESTONES[o.ms].xp); o.devPts = MILESTONES.slice(1, o.ms + 1).reduce((a, m) => a + m.pts, 0);
   o.dev = o.dev || {}; o.xpSrc = { build: 0, grow: o.xp, happy: 0 }; o.popMax = 0; o.msV = 3;
 }
+
+const devNodeName = fx => { for (const c in DEVTREE) for (const n of DEVTREE[c].nodes) if (n[2].fx === fx) return n[0]; return fx; };

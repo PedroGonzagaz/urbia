@@ -97,7 +97,7 @@ function trafficDaily() {
   R.buses = buses; R.busOK = buses > 0 && stops >= 2; R.parkSpots = spots;
   const riders = R.busRidersToday || 0; R.busRiders = riders; R.busRidersToday = 0;
   R.busWait = 5 + 25 * Math.max(0, riders / Math.max(1, buses * 50) - 1);
-  transportDaily();
+  transportDaily(); parkingDaily(); tollDaily();
   for (const id of R.indList) { const b = G.blds[id]; if (b) { b.fc = freightChoice(b); b.fm = b.fc.mode; } }
   R.samplePerDay = 17 * 18; R.truckPerDay = 17 * 4;
 }
@@ -109,43 +109,50 @@ function sampleTrips(n, nTruck) {
     const c = G.cits[pick(L)]; if (!c || c.job < 0) continue;
     const hh = G.hhs[c.hh], home = hh && G.blds[hh.b], work = G.blds[c.job];
     if (!home || !work || home.acc < 0 || work.acc < 0) continue;
-    const p = routeC(home.acc, work.acc, false); if (!p) continue;
-    const time = pathTime(p), wc = wealthClass(hh.cash);
-    const wt = [0.6, 0.8, 1, 1.3, 1.7][wc], wm = [3, 2, 1.2, 0.8, 0.5][wc];
-    const opts = [];
+    const prof = citProfile(c, hh), p = routeC(home.acc, work.acc, false, prof); if (!p) continue;
+    const time = pathTime(p), wc = wealthClass(hh.cash), rb = routeBreak(p, prof), PF = RPROF[prof];
+    const wt = [0.6, 0.8, 1, 1.3, 1.7][wc] * PF.wt, wm = [3, 2, 1.2, 0.8, 0.5][wc] * PF.wm;
+    const opts = []; let pk = null;
     if (hash(hh.id * 3 + 1) < [0.3, 0.55, 0.8, 0.95, 1][wc]) {
-      const park = R.parkSpots > 0 && (kindOf(work) === 'C' || kindOf(work) === 'O') ? G.fees.parking : 0;
-      opts.push(['car', (time + 5) * wt + (4 * G.cpi + park) * wm * 2, time + 3]); // +5 min: estacionar e caminhar
+      pk = parkCost(work.acc);   // 4 fatores: tempo + conforto (conversões, achar vaga) + dinheiro (combustível, pedágio, estacionamento) × perfil
+      opts.push(['car', (time + 2 + pk.c) * wt + rb.c * PF.wc + (rb.m * 2 + pk.m) * wm * 2, time + 1 + pk.c]);
     }
-    const tr = bestTransit(home.acc, work.acc, time, wt, wm);
-    if (tr) opts.push(['bus', tr[0], tr[1], tr[2]]);
+    const ns = c.ns = ZONES[work.z] && (ZONES[work.z].kind === 'C' || ZONES[work.z].kind === 'I') && hash(c.id * 13 + 5) < 0.15;   // turno da noite
+    const tr = bestTransit(home.acc, work.acc, time, wt, wm, ns);
+    if (tr) opts.push(['bus', tr[0], tr[1], tr[2], tr[3]]);
     if (R.taxis > 0 && (R.taxiToday || 0) < R.taxis * 25) opts.push(['taxi', time * wt + (3 + time * 0.25) * wm * 2, time * 1.05]);
     const d = Math.abs(home.x - work.x) + Math.abs(home.y - work.y);
     const wl = G.pol.cycling ? 15 : 10, wf = G.pol.cycling ? 2 : 3;
     if (d <= wl) opts.push(['walk', d * wf * wt + d * 0.4, d * wf]);
+    else if (d <= 25 && bikeNear(home.acc, 2) && bikeNear(work.acc, 2)) opts.push(['bike', d * 1.2 * wt + d * 0.15, d * 1.2]);
     if (!opts.length || (opts.length === 1 && opts[0][0] === 'walk') || hash(hh.id * 7 + 3) < 0.5) opts.push(['ride', time * 1.5 * wt + 14, time * 1.3]); // carona (nem todos têm a quem pedir)
     opts.sort((a, b) => a[1] - b[1]);
-    const [mode, , t, ln] = opts[0];
-    c.mode = mode; c.cm = t; c.tl = ln ? ln.id : undefined;
-    if (ln) ln.ridersToday = (ln.ridersToday || 0) + wgt; if (mode === 'taxi') R.taxiToday = (R.taxiToday || 0) + wgt;
+    const [mode, , t, ln, ln2] = opts[0];
+    c.mode = mode; c.cm = t; c.tl = ln ? ln.id : undefined; c.tl2 = ln2 ? ln2.id : undefined; c.pf = prof;
+    c.pk = mode === 'car' && pk ? pk.m : 0;
+    if (mode === 'car' && R.parkUseT) R.parkUseT[work.acc] += wgt;
+    if ((mode === 'car' || mode === 'taxi' || mode === 'ride') && rb.toll) { const v = rb.toll * wgt * 2 * (mode === 'ride' ? 0.5 : 1); G.cash += v; G.acc.inc.tolls = (G.acc.inc.tolls || 0) + v; R.tollRevT = (R.tollRevT || 0) + v; }
+    if (ln) ln.ridersToday = (ln.ridersToday || 0) + wgt; if (ln2) { ln2.ridersToday = (ln2.ridersToday || 0) + wgt; ln.xferToday = (ln.xferToday || 0) + wgt; ln2.xferToday = (ln2.xferToday || 0) + wgt; } if (mode === 'taxi') R.taxiToday = (R.taxiToday || 0) + wgt;
     if (mode === 'car' || mode === 'ride' || mode === 'taxi') for (const i of p) R.loadToday[i] += wgt * (mode === 'ride' ? 0.5 : 1);
     else if (mode === 'bus') { for (const i of p) R.loadToday[i] += wgt / 12; R.busRidersToday = (R.busRidersToday || 0) + wgt; }
-    if (c.lt !== G.day) logC(c, `Foi trabalhar ${mode === 'car' ? 'de carro' : mode === 'bus' ? (ln ? 'de ' + LK[ln.kind].n.toLowerCase() + ' (' + ln.name + ')' : 'de ônibus') : mode === 'taxi' ? 'de táxi' : mode === 'ride' ? 'de carona' : 'a pé'} (${Math.round(t)} min)`);
-    c.lt = G.day; pushTrip({ p, m: mode, c: c.id, ln: ln ? ln.id : undefined, from: home.id, to: work.id, why: 'Indo trabalhar em ' + bName(work) });
+    if (c.lt !== G.day) logC(c, `Foi trabalhar ${mode === 'bike' ? 'de bicicleta' : mode === 'car' ? 'de carro' + (pk && pk.k === 'cheio' ? ' (demorou para achar vaga)' : pk && pk.k === 'garagem' ? ' (parou na garagem)' : '') : mode === 'bus' ? (ln ? 'de ' + LK[ln.kind].n.toLowerCase() + ' (' + ln.name + (ln2 ? ', baldeação para ' + ln2.name : '') + ')' : 'de ônibus') : mode === 'taxi' ? 'de táxi' : mode === 'ride' ? 'de carona' : 'a pé'} (${Math.round(t)} min)`);
+    c.lt = G.day; pushTrip({ p, m: mode === 'bike' ? 'walk' : mode, bike: mode === 'bike', pf: prof, c: c.id, ln: ln ? ln.id : undefined, from: home.id, to: work.id, why: 'Indo trabalhar em ' + bName(work) });
   }
   const I = R.indList || [];
   const tw = I.reduce((a, id) => a + (G.blds[id] ? G.blds[id].wk.length : 0), 0) * 0.4 / R.truckPerDay;
   for (let k = 0; k < nTruck && I.length; k++) {
     const b = G.blds[pick(I)]; if (!b || b.acc < 0) continue;
-    let p, to;
+    let p, to; const tp = truckProfile(b);
     const shops = R.shopList || [];
-    if (rand() < 0.5 && shops.length) { const s = G.blds[pick(shops)]; if (s && s.acc >= 0) { p = routeC(b.acc, s.acc, true); to = s; } }
+    if (rand() < 0.5 && shops.length) { const s = G.blds[pick(shops)]; if (s && s.acc >= 0) { p = routeC(b.acc, s.acc, true, tp); to = s; } }
     const fc = b.fc || { mode: 'truck' };
-    if (!p && fc.t && fc.t.acc >= 0) { p = routeC(b.acc, fc.t.acc, true); to = fc.t; }
+    if (!p && fc.t && fc.t.acc >= 0) { p = routeC(b.acc, fc.t.acc, true, tp); to = fc.t; }
     if (!p) { p = pathToOutside(b.acc); to = null; }
     if (!p || p.length < 2) continue;
     for (const i of p) { R.loadToday[i] += tw; R.truckToday[i] += tw; }
-    pushTrip({ p, m: 'truck', b: b.id, from: b.id, to: to ? to.id : undefined, why: to ? 'Levando mercadorias de ' + bName(b) + ' para ' + bName(to) : 'Exportando a produção de ' + bName(b) + ' para fora da cidade' });
+    let tl = 0; for (let q = 1; q < p.length; q++) if ((G.t.rflag[p[q]] & 16) && !(G.t.rflag[p[q - 1]] & 16)) tl += (G.fees.toll || 0) * 2.5;
+    if (tl) { const v = tl * tw; G.cash += v; G.acc.inc.tolls = (G.acc.inc.tolls || 0) + v; R.tollRevT = (R.tollRevT || 0) + v; }
+    pushTrip({ p, m: 'truck', pf: tp, b: b.id, from: b.id, to: to ? to.id : undefined, why: to ? 'Levando mercadorias de ' + bName(b) + ' para ' + bName(to) : 'Exportando a produção de ' + bName(b) + ' para fora da cidade' });
   }
 }
 function pushTrip(tr) { R.trips.push(tr); if (R.trips.length > 260) R.trips.shift(); }

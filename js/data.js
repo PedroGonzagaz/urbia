@@ -23,22 +23,28 @@ const pick = a => a[ri(a.length)];
 
 // ---------- Vias ----------
 const ROADS = {
-  1: { n: 'Rua local', lanes: 2, cap: 40, speed: 1, cost: 20, up: 0.4, noise: 1.2, ms: 0 },
+  1: { n: 'Rua pequena', lanes: 2, cap: 40, speed: 1, cost: 20, up: 0.4, noise: 1.2, ms: 0 },
   2: { n: 'Avenida', lanes: 4, cap: 100, speed: 1.35, cost: 50, up: 0.9, noise: 2.5, ms: 0 },
   3: { n: 'Grande avenida', lanes: 6, cap: 170, speed: 1.6, cost: 90, up: 1.5, noise: 3.5, ms: 2 },
-  4: { n: 'Rodovia', lanes: 6, cap: 260, speed: 2.4, cost: 140, up: 2.2, noise: 5, ms: 2, noAccess: true },
+  4: { n: 'Rodovia', lanes: 6, cap: 260, speed: 2.4, cost: 140, up: 2.2, noise: 5, ms: 2, noAccess: true, dev: 'highways' },
   5: { n: 'Rua de mão única', lanes: 2, cap: 65, speed: 1.15, cost: 25, up: 0.45, noise: 1.2, msN: 3, oneway: true },
   6: { n: 'Rua de pedestres', lanes: 0, cap: 60, speed: 0.6, cost: 30, up: 0.3, noise: 0.2, msN: 4, ped: true },
+  7: { n: 'Rua média', lanes: 2, cap: 60, speed: 1.1, cost: 30, up: 0.5, noise: 1.6, ms: 0 },
+  8: { n: 'Rua grande', lanes: 4, cap: 110, speed: 1.25, cost: 45, up: 0.75, noise: 2.2, ms: 0 },
+  9: { n: 'Rampa de acesso', lanes: 2, cap: 130, speed: 1.7, cost: 90, up: 1, noise: 3, ms: 2, noAccess: true, dev: 'highways' },
 };
+// ordem na paleta: ruas pequena/média/grande, avenidas, mão única, pedestres, rodovia e rampa
+const ROAD_ORDER = [1, 7, 8, 2, 3, 5, 6, 4, 9];
 
 // ---------- Zonas ----------
 const ZONES = {
   1: { k: 'RL', n: 'Residencial baixa', kind: 'R', col: '#5cb85c', maxL: 5, ms: 0 },
   2: { k: 'RH', n: 'Residencial alta', kind: 'R', col: '#2e8b3e', maxL: 5, ms: 2 },
-  3: { k: 'CL', n: 'Comercial baixa', kind: 'C', col: '#4a8ef0', maxL: 3, ms: 0 },
-  4: { k: 'CH', n: 'Comercial alta', kind: 'C', col: '#2463c9', maxL: 3, ms: 2 },
-  5: { k: 'I', n: 'Industrial', kind: 'I', col: '#e3b21f', maxL: 3, ms: 0 },
-  6: { k: 'O', n: 'Escritórios', kind: 'O', col: '#43c6d9', maxL: 3, ms: 2 },
+  3: { k: 'CL', n: 'Comercial baixa', kind: 'C', col: '#4a8ef0', maxL: 5, ms: 0 },
+  4: { k: 'CH', n: 'Comercial alta', kind: 'C', col: '#2463c9', maxL: 5, ms: 2 },
+  5: { k: 'I', n: 'Industrial', kind: 'I', col: '#e3b21f', maxL: 5, ms: 0 },
+  6: { k: 'O', n: 'Escritórios baixa', kind: 'O', col: '#43c6d9', maxL: 5, ms: 2 },
+  11: { k: 'OH', n: 'Escritórios alta', kind: 'O', col: '#1f9bb3', maxL: 5, msN: 7 },
   7: { k: 'RM', n: 'Residencial média', kind: 'R', col: '#46a35e', maxL: 5, msN: 4 },
   8: { k: 'RW', n: 'Residencial geminada', kind: 'R', col: '#9ccc65', maxL: 5, msN: 2 },
   9: { k: 'MX', n: 'Uso misto', kind: 'R', mixed: true, col: '#5fb3a6', maxL: 5, msN: 6 },
@@ -57,7 +63,7 @@ const WEALTH = ['Miserável', 'Pobre', 'Modesto', 'Confortável', 'Rico'];
 const wealthClass = c => c < 0 ? 0 : c < 300 ? 1 : c < 1200 ? 2 : c < 4000 ? 3 : 4;
 
 // ---------- Recursos ----------
-const RES = ['Grãos', 'Madeira', 'Minério', 'Petróleo', 'Alimentos', 'Móveis', 'Aço', 'Plásticos', 'Software',
+const RES = ['Grãos', 'Madeira', 'Minério', 'Petróleo', 'Alimentos', 'Móveis', 'Metais', 'Plásticos', 'Software',
   'Pecuária', 'Pedra', 'Carvão', 'Bebidas', 'Têxteis', 'Papel', 'Eletrônicos', 'Veículos', 'Químicos', 'Fármacos', 'Combustível', 'Finanças', 'Mídia', 'Telecom'];
 const NRES = RES.length;
 const RES_COL = ['#d9c24a', '#3f8f3a', '#5f8fc9', '#333333', '#e08a3c', '#9a6b3f', '#8a96a3', '#c45fa8', '#5ad1e0',
@@ -78,6 +84,7 @@ const RETAIL_PRICE = 20;
 // ---------- Serviços e edifícios do governo ----------
 // c: categoria de orçamento. r: raio. jobs: vagas [0..3]. ms: marco que desbloqueia
 const SV = {
+  adminctr: { n: 'Centro administrativo', c: 'gov', w: 2, h: 2, cost: 15000, up: 300, jobs: [0, 2, 5, 3], unique: true, msN: 5, col: '#d8cfb8', desc: 'Secretarias da prefeitura: todas as políticas custam 25% menos' },
   cityhall: { n: 'Prefeitura', c: 'gov', w: 2, h: 2, cost: 2500, up: 120, jobs: [0, 1, 3, 1], unique: true, ms: 0, col: '#e9e1cf' },
   coal: { n: 'Usina a carvão', c: 'power', w: 2, h: 2, cost: 7500, up: 260, mw: 45, poll: 9, noise: 4, jobs: [3, 4, 1, 0], ms: 0, col: '#6d6a66' },
   wind: { n: 'Turbina eólica', c: 'power', w: 1, h: 1, cost: 2000, up: 35, mw: 9, wind: true, noise: 2, jobs: [0, 1, 0, 0], ms: 0, noRoad: true, col: '#eef2f4' },
@@ -91,21 +98,26 @@ const SV = {
   landfill: { n: 'Aterro sanitário', c: 'garbage', w: 2, h: 2, cost: 3500, up: 110, r: 16, rate: 250, store: 30000, poll: 5, jobs: [3, 2, 0, 0], ms: 0, col: '#8a7350' },
   incin: { n: 'Incinerador', c: 'garbage', w: 2, h: 2, cost: 16000, up: 420, r: 22, rate: 520, mw: 12, poll: 6, jobs: [2, 4, 1, 0], ms: 3, col: '#7d5f5f' },
   clinic: { n: 'Clínica médica', c: 'health', w: 2, h: 2, cost: 5000, up: 180, r: 11, cap: 450, jobs: [0, 2, 2, 2], ms: 1, col: '#f4f4f4' },
+  specclinic: { n: 'Centro de especialidades', c: 'health', w: 2, h: 2, cost: 14000, up: 420, r: 16, cap: 900, jobs: [0, 1, 4, 5], msN: 6, col: '#f7d9e0', desc: 'Cardiologia, oncologia e trauma: doenças −10% na cidade por centro (até −30%)' },
   hospital: { n: 'Hospital', c: 'health', w: 3, h: 3, cost: 22000, up: 650, r: 20, cap: 2200, jobs: [1, 4, 6, 6], ms: 3, col: '#ffffff' },
   cemetery: { n: 'Cemitério', c: 'health', w: 2, h: 2, cost: 3000, up: 90, r: 18, graves: 600, rate: 8, death: true, jobs: [1, 2, 0, 0], ms: 1, col: '#7f9a6e' },
   cremat: { n: 'Crematório', c: 'health', w: 2, h: 2, cost: 9000, up: 280, r: 24, rate: 16, death: true, jobs: [1, 2, 1, 0], ms: 3, col: '#8e8a95' },
   police: { n: 'Delegacia', c: 'police', w: 2, h: 2, cost: 4500, up: 180, r: 11, cap: 600, jobs: [0, 2, 3, 0], ms: 1, col: '#3156a8' },
+  intel: { n: 'Centro de inteligência policial', c: 'police', w: 2, h: 2, cost: 26000, up: 700, jobs: [0, 1, 4, 5], unique: true, msN: 10, col: '#1d2f5e', desc: 'Investigação e análise de dados: crime −15% em toda a cidade' },
   policehq: { n: 'Quartel-general da polícia', c: 'police', w: 3, h: 3, cost: 20000, up: 650, r: 20, cap: 3000, jobs: [0, 4, 8, 2], ms: 4, col: '#23407e' },
   fire: { n: 'Corpo de bombeiros', c: 'fire', w: 2, h: 2, cost: 4500, up: 180, r: 12, jobs: [1, 4, 1, 0], ms: 1, col: '#d23b2f' },
   school: { n: 'Escola primária', c: 'edu', lv: 0, w: 2, h: 2, cost: 5000, up: 200, r: 13, seats: 300, jobs: [0, 1, 3, 0], ms: 1, col: '#f09a3e' },
   high: { n: 'Escola de ensino médio', c: 'edu', lv: 1, w: 3, h: 2, cost: 12000, up: 420, r: 18, seats: 500, jobs: [0, 1, 4, 2], ms: 2, col: '#e07b2c' },
+  daycare: { n: 'Creche', c: 'edu', care: true, w: 1, h: 1, cost: 2500, up: 70, r: 10, kids: 80, jobs: [0, 2, 1, 0], msN: 1, col: '#f6b26b', desc: 'Cuida das crianças pequenas: pais trabalham tranquilos (felicidade +3 nas famílias com crianças)' },
+  college: { n: 'Faculdade', c: 'edu', lv: 2, w: 2, h: 2, cost: 16000, up: 520, r: 24, seats: 320, jobs: [0, 1, 3, 4], msN: 6, col: '#c8703a', desc: 'Ensino superior menor e mais barato que a universidade' },
   univ: { n: 'Universidade', c: 'edu', lv: 2, w: 3, h: 3, cost: 32000, up: 1000, r: 34, seats: 800, jobs: [0, 2, 4, 8], ms: 4, col: '#b8562a' },
   park: { n: 'Praça', c: 'parks', w: 1, h: 1, cost: 250, up: 8, r: 5, lv: 6, ms: 0, noRoad: true, col: '#6fbf5a' },
   bigpark: { n: 'Parque', c: 'parks', w: 2, h: 2, cost: 1200, up: 35, r: 8, lv: 12, jobs: [1, 0, 0, 0], ms: 1, col: '#4fa845' },
   court: { n: 'Quadra esportiva', c: 'parks', w: 2, h: 1, cost: 900, up: 25, r: 6, lv: 8, ms: 2, col: '#c86b4a' },
   busdepot: { n: 'Garagem de ônibus', c: 'transport', w: 2, h: 2, cost: 6000, up: 220, buses: 12, jobs: [0, 6, 1, 0], ms: 1, col: '#f2c230' },
   busstop: { n: 'Ponto de ônibus', c: 'transport', w: 1, h: 1, cost: 150, up: 4, ms: 1, col: '#f2c230' },
-  parking: { n: 'Estacionamento', c: 'transport', w: 2, h: 2, cost: 2000, up: 30, spots: 120, ms: 2, col: '#6b7078' },
+  parking: { n: 'Estacionamento (lote)', c: 'transport', w: 2, h: 2, cost: 2000, up: 30, spots: 120, ms: 2, col: '#6b7078', desc: 'Vagas pagas pela tarifa de estacionamento' },
+  garage: { n: 'Edifício-garagem', c: 'transport', w: 1, h: 1, cost: 6000, up: 70, spots: 300, msN: 6, col: '#5d636b', desc: 'Muitas vagas num lote só; tira carros procurando vaga na rua' },
   theater: { n: 'Teatro municipal', c: 'unique', w: 2, h: 2, cost: 25000, up: 300, r: 18, lv: 14, happy: 3, tour: 25, unique: true, ms: 3, col: '#9b3b5a' },
   stadium: { n: 'Estádio', c: 'unique', w: 3, h: 3, cost: 45000, up: 600, r: 22, lv: 12, happy: 5, tour: 50, noise: 9, unique: true, ms: 4, col: '#d8d8d8' },
   cathedral: { n: 'Catedral', c: 'unique', w: 3, h: 3, cost: 60000, up: 400, r: 24, lv: 18, happy: 5, tour: 60, unique: true, ms: 5, col: '#d9c9a8' },
@@ -134,6 +146,10 @@ const SV = {
   sigR3: { n: 'Conjunto Esperança', c: 'signature', w: 3, h: 2, cost: 0, up: 50, r: 9, lv: 6, happy: 5, unique: true, msN: 8, col: '#e9b872', desc: 'Prédio assinatura de baixo aluguel: reduz a pressão do aluguel em volta' },
   sigC: { n: 'Galeria Central', c: 'signature', w: 3, h: 2, cost: 0, up: 80, r: 10, lv: 10, happy: 2, tour: 30, unique: true, msN: 4, col: '#f28fb1', desc: 'Prédio assinatura comercial: atrai clientes e turistas' },
   sigI: { n: 'Polo Fabril Modelo', c: 'signature', w: 3, h: 3, cost: 0, up: 80, r: 11, lv: 4, unique: true, msN: 5, col: '#c7a46a', desc: 'Prédio assinatura industrial: fábricas próximas mais produtivas e menos poluentes' },
+  sigR4: { n: 'Quarteirão Vivo', c: 'signature', w: 2, h: 2, cost: 0, up: 70, r: 9, lv: 10, happy: 3, tour: 12, unique: true, msN: 9, col: '#9fd6c6', desc: 'Prédio assinatura de uso misto: lojas no térreo e moradias em cima' },
+  sigC2: { n: 'Mercado Municipal', c: 'signature', w: 3, h: 2, cost: 0, up: 90, r: 11, lv: 12, happy: 3, tour: 40, unique: true, msN: 11, col: '#e07a5f', desc: 'Prédio assinatura comercial de nível 5: atrai turistas e compradores de toda a cidade' },
+  sigI2: { n: 'Parque Tecnológico Industrial', c: 'signature', w: 3, h: 3, cost: 0, up: 110, r: 12, lv: 6, unique: true, msN: 12, col: '#a8b5a2', desc: 'Prédio assinatura industrial de nível 5: fábricas em volta mais produtivas' },
+  sigO2: { n: 'Centro Financeiro', c: 'signature', w: 2, h: 2, cost: 0, up: 140, r: 12, lv: 16, tour: 20, unique: true, msN: 13, col: '#5c7fa3', desc: 'Prédio assinatura de escritórios de alta densidade, nível 5' },
   sigO: { n: 'Torre Corporativa', c: 'signature', w: 2, h: 2, cost: 0, up: 100, r: 10, lv: 12, tour: 15, unique: true, msN: 7, col: '#8fb7d9', desc: 'Prédio assinatura de escritórios: sede de grandes empresas' },
   siren: { n: 'Sirene de alerta', c: 'fire', w: 1, h: 1, cost: 1500, up: 15, r: 14, msN: 5, col: '#e74c3c', desc: 'Avisa sobre desastres no raio; moradores avisados vão para os abrigos' },
   shelter: { n: 'Abrigo de emergência', c: 'fire', w: 2, h: 2, cost: 9000, up: 90, r: 10, cap: 120, jobs: [1, 2, 0, 0], msN: 6, col: '#7f8c8d', desc: 'Protege moradores avisados durante desastres' },
@@ -146,7 +162,9 @@ const SV = {
   metrostation: { n: 'Estação de metrô', c: 'transport', w: 2, h: 2, cost: 18000, up: 260, jobs: [0, 3, 1, 0], msN: 10, col: '#3a7bd5', desc: 'Linhas de metrô andam por baixo da terra, em linha reta' },
   trainstation: { n: 'Estação de trem', c: 'transport', w: 3, h: 2, cost: 22000, up: 380, rail: true, jobs: [0, 4, 2, 0], msN: 8, col: '#8e44ad', desc: 'Precisa ficar junto aos trilhos; ligada à ferrovia externa traz turistas' },
   cargoterm: { n: 'Terminal ferroviário de carga', c: 'transport', w: 3, h: 3, cost: 26000, up: 420, rail: true, noise: 5, jobs: [4, 4, 1, 0], msN: 7, col: '#7a5a3a', desc: 'Indústrias exportam por trem, com frete mais barato' },
-  port: { n: 'Porto', c: 'transport', w: 3, h: 3, cost: 38000, up: 600, shore: true, sea: true, noise: 6, jobs: [5, 5, 2, 0], msN: 9, col: '#2c3e50', desc: 'Precisa de água ligada à borda do mapa; carga por navio é a mais barata' },
+  port: { n: 'Porto de carga', c: 'transport', w: 3, h: 3, cost: 38000, up: 600, shore: true, sea: true, noise: 6, jobs: [5, 5, 2, 0], msN: 9, col: '#2c3e50', desc: 'Precisa de água ligada à borda do mapa; carga por navio é a mais barata' },
+  ferry: { n: 'Terminal marítimo de passageiros', c: 'transport', w: 2, h: 2, cost: 18000, up: 260, shore: true, sea: true, noise: 3, jobs: [1, 3, 2, 0], msN: 8, col: '#34607e', desc: 'Navios de passageiros para outras cidades: turistas +30%' },
+  aircargo: { n: 'Terminal aéreo de carga', c: 'transport', w: 3, h: 2, cost: 40000, up: 520, noise: 7, jobs: [2, 5, 2, 1], msN: 15, col: '#7f8c8d', desc: 'Precisa de um aeroporto; exporta bens caros (eletrônicos, fármacos, imateriais) mais rápido' },
   airport: { n: 'Aeroporto', c: 'transport', w: 4, h: 4, cost: 90000, up: 1400, noise: 9, jobs: [2, 8, 8, 4], msN: 14, col: '#95a5a6', desc: 'Turistas +60% e voos para fora da cidade' },
   taxidepot: { n: 'Central de táxis', c: 'transport', w: 2, h: 2, cost: 5000, up: 120, jobs: [0, 6, 0, 0], msN: 4, col: '#f1c40f', desc: 'Táxis atendem quem não tem carro' },
   hub: { n: 'Terminal intermodal', c: 'transport', w: 3, h: 3, cost: 32000, up: 420, jobs: [0, 6, 3, 0], msN: 12, col: '#16a085', desc: 'Serve de parada para ônibus, bonde, metrô e trem ao mesmo tempo' },
@@ -190,7 +208,9 @@ const POLICIES = {
   heavyBan: { n: 'Proibir tráfego pesado no centro', d: 'Caminhões evitam distritos com a regra; frete +20%' },
   eduBoost: { n: 'Incentivo à educação', d: 'Estudantes avançam 50% mais rápido, custo da educação +20%' },
   smokeDet: { n: 'Detectores de fumaça', d: 'Risco de incêndio −50%, custo $1 por prédio/dia' },
-  recycling: { n: 'Reciclagem', d: 'Lixo gerado −25%, custo do lixo +15%' },
+  recycling: { n: 'Coleta seletiva', d: 'Lixo gerado −25% (vai para reciclagem), custo do lixo +15%' },
+  noSmoking: { n: 'Proibir fumo', d: 'Doenças −15% na cidade; felicidade −1 (fumantes reclamam)', cost: '$0,05 por morador/dia (fiscalização)' },
+  morePatrol: { n: 'Mais patrulhas', d: 'Criminalidade −15% em toda a cidade; manutenção das delegacias +25%' },
   smokeCtl: { n: 'Controle de fumaça industrial', d: 'Poluição industrial −40%, lucro industrial −8%' },
 };
 const DPOL = {
