@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Urbia</title>
+<meta name="claude:search" content="Urbia é um jogo de construção de cidades que roda no navegador. Você traça ruas, zoneia áreas residenciais, comerciais, industriais e de escritórios, liga energia, água e esgoto, e administra impostos, orçamento, empréstimos e serviços enquanto cidadãos simulados trabalham, estudam, se deslocam e envelhecem. Visão isométrica com relevo, rotação de 90°, pedestres e veículos de serviço reais, rede social da cidade, mapas prontos, gerador aleatório e editor de mapas, ciclo de dia e noite e dezenas de mapas de dados. Simulador urbano no estilo dos clássicos city builders.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand"><b>Urbia</b><input id="cityName" value="Urbia" aria-label="Nome da cidade" maxlength="24"></div>
+    <div class="chips">
+      <div class="chip"><span>Caixa</span><b id="cCash">$0</b><small id="cNet"></small></div>
+      <div class="chip"><span>População</span><b id="cPop">0</b><small id="cMs"></small></div>
+      <div class="chip"><span id="cDate">—</span><b id="cTime">07:00</b></div>
+      <div class="chip hide-s"><span>Felicidade</span><b id="cHappy">—</b></div>
+      <div class="chip hide-s"><span>Desemprego</span><b id="cUnemp">—</b></div>
+      <div class="chip hide-m"><span>Inflação 12m</span><b id="cInfl">—</b></div>
+      <div class="chip hide-m"><span>Crédito</span><b id="cRating">—</b></div>
+      <div class="chip hide-m"><span>Trânsito</span><b id="cFlow">—</b></div>
+    </div>
+    <div class="demand" title="Demanda: residencial, comercial, industrial e escritórios">
+      <div class="bar"><i id="dR" style="background:#5cb85c"></i><span>R</span></div>
+      <div class="bar"><i id="dC" style="background:#4a8ef0"></i><span>C</span></div>
+      <div class="bar"><i id="dI" style="background:#e3b21f"></i><span>I</span></div>
+      <div class="bar"><i id="dO" style="background:#43c6d9"></i><span>E</span></div>
+    </div>
+    <div class="speed" role="group" aria-label="Velocidade">
+      <button data-s="0" title="Pausar (espaço)">‖</button><button data-s="1" title="Normal (1)">▶</button><button data-s="2" title="Rápido (2)">▶▶</button><button data-s="3" title="Muito rápido (3)">▶▶▶</button>
+    </div>
+    <nav class="menus">
+      <button data-p="econ">Economia</button><button data-p="stats">Estatísticas</button><button data-p="views">Mapas</button><button data-p="social">Rede <em id="socN"></em></button><button data-p="msgs">Avisos <em id="msgN"></em></button><button data-p="menu">Jogo</button>
+    </nav>
+  </header>
+  <main id="stage">
+    <canvas id="cv"></canvas>
+    <nav id="tools" aria-label="Ferramentas"></nav>
+    <div id="palette" hidden></div>
+    <aside id="panel" hidden><header><h2 id="pTitle"></h2><button class="x" id="pClose" aria-label="Fechar">×</button></header><div id="pTabs" class="tabs"></div><div id="pBody"></div></aside>
+    <aside id="insp" hidden></aside>
+    <div id="legend" hidden></div>
+    <div id="tip" hidden></div>
+    <div id="toasts"></div>
+    <div id="camCtl" aria-label="Câmera"><button data-a="rl" title="Girar à esquerda (Q)">⟲</button><button data-a="n" title="Voltar ao norte"><span id="compass">N</span></button><button data-a="rr" title="Girar à direita (E)">⟳</button><button data-a="zi" title="Aproximar (+)">+</button><button data-a="zo" title="Afastar (−)">−</button></div>
+    <div id="edbar" hidden></div>
+  </main>
+</div>
+<div id="newgame" hidden>
+  <div class="card ng">
+    <header><h1>Urbia</h1><span class="sub">Novo jogo</span><button class="x" id="ngClose" aria-label="Fechar">×</button></header>
+    <div class="ngtop"><label>Nome da cidade <input id="ngCity" value="Urbia" maxlength="24"></label><button id="ngCont" hidden>Continuar cidade salva</button></div>
+    <div id="ngTabs" class="tabs"><button data-t="pre" class="on">Mapas prontos</button><button data-t="rnd">Aleatório</button><button data-t="my">Meus mapas e editor</button></div>
+    <div id="ngBody"></div>
+    <p class="sub">Você é o prefeito: trace ruas a partir da rodovia, zoneie bairros, ligue energia, água e esgoto e cuide das contas. Cada morador e cada veículo na tela é real na simulação.</p>
+  </div>
+</div>
+<script src="js/data.js"></script>
+<script src="js/world.js"></script>
+<script src="js/maps.js"></script>
+<script src="js/econ.js"></script>
+<script src="js/traffic.js"></script>
+<script src="js/agents.js"></script>
+<script src="js/social.js"></script>
+<script src="js/render.js"></script>
+<script src="js/views.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
