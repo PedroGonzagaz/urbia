@@ -15,30 +15,41 @@ function svDesc(s) {
   return p.join(' · ');
 }
 const svItems = cs => () => Object.keys(SV).filter(k => cs.includes(SV[k].c)).map(k => ({ tool: { k: 'sv', type: k }, n: SV[k].n, cost: SV[k].cost, d: svDesc(SV[k]), ms: SV[k].ms, col: SV[k].col }));
-const ZDESC = { 1: 'Casas. Barato morar, aluguel sobe com o valor da terra', 2: 'Prédios: muitas famílias dividem o aluguel', 3: 'Lojas de bairro vendem bens aos moradores', 4: 'Shoppings, o dobro de vagas e vendas', 5: 'Fábricas e extração (em solo com recurso natural). Polui', 6: 'Sem poluição; exige trabalhadores com ensino médio e superior' };
+const ZDESC = {  7: 'Sobrados e prédios baixos: densidade média, aluguel intermediário', 8: 'Casas geminadas: mais famílias por lote que casas, aluguel um pouco menor', 9: 'Moradias em cima, lojinhas no térreo: gera empregos e atende o bairro', 10: 'Conjuntos habitacionais com aluguel 45% menor: atraem famílias de baixa renda', 1: 'Casas. Barato morar, aluguel sobe com o valor da terra', 2: 'Prédios: muitas famílias dividem o aluguel', 3: 'Lojas de bairro vendem bens aos moradores', 4: 'Shoppings, o dobro de vagas e vendas', 5: 'Fábricas e extração (em solo com recurso natural). Polui', 6: 'Sem poluição; exige trabalhadores com ensino médio e superior' };
 const CATS = [
   { k: 'inspect', n: 'Inspecionar', col: '#9eabb6', tool: { k: 'inspect' } },
-  { k: 'roads', n: 'Vias', col: '#7d8590', items: () => Object.keys(ROADS).map(r => ({ tool: { k: 'road', type: +r }, n: ROADS[r].n, cost: ROADS[r].cost, d: `${ROADS[r].lanes} faixas · capacidade ${ROADS[r].cap}${ROADS[r].noAccess ? ' · sem acesso a lotes' : ''} · arraste para traçar; passe por cima de outra via para melhorar`, ms: ROADS[r].ms })).concat([{ tool: { k: 'line' }, n: 'Linha de transmissão', cost: 15, d: 'Leva energia por terrenos vazios', ms: 0 }]) },
-  { k: 'zones', n: 'Zonas', col: '#5cb85c', items: () => Object.keys(ZONES).map(z => ({ tool: { k: 'zone', z: +z }, n: ZONES[z].n, cost: 0, d: ZDESC[z], ms: ZONES[z].ms, col: ZONES[z].col })).concat([{ tool: { k: 'dezone' }, n: 'Remover zona', d: 'Arraste para limpar o zoneamento', ms: 0 }]) },
+  { k: 'roads', n: 'Vias', col: '#7d8590', items: () => Object.keys(ROADS).map(r => ({ tool: { k: 'road', type: +r }, n: ROADS[r].n, cost: ROADS[r].cost, d: `${ROADS[r].lanes} faixas · capacidade ${ROADS[r].cap}${ROADS[r].noAccess ? ' · sem acesso a lotes' : ''} · arraste para traçar; passe por cima de outra via para melhorar`, ms: ROADS[r].ms })).concat(Object.keys(RFLAG).map(f => ({ tool: { k: 'rflag', f: +f }, n: RFLAG[f].n, cost: RFLAG[f].cost || undefined, d: RFLAG[f].d, ms: 2, col: '#7a9a6a' }))).concat(Object.keys(XING).map(v => ({ tool: { k: 'xing', v: +v }, n: XING[v].n, cost: XING[v].cost, d: XING[v].d, ms: +v === 5 ? 8 : +v === 3 ? 4 : 2, col: '#c9a64a' }))).concat(svItems(['roads'])()).concat([{ tool: { k: 'line' }, n: 'Linha de transmissão', cost: 15, d: 'Leva energia por terrenos vazios', ms: 0 }]) },
+  { k: 'zones', n: 'Zonas', col: '#5cb85c', items: () => [1, 8, 7, 9, 2, 10, 3, 4, 5, 6].map(String).map(z => ({ tool: { k: 'zone', z: +z }, n: ZONES[z].n, cost: 0, d: ZDESC[z], ms: ZONES[z].ms, col: ZONES[z].col })).concat([{ tool: { k: 'dezone' }, n: 'Remover zona', d: 'Arraste para limpar o zoneamento', ms: 0 }]) },
   { k: 'power', n: 'Energia', col: '#f2c230', items: svItems(['power']) },
   { k: 'water', n: 'Água', col: '#4aa3df', items: svItems(['water']) },
+  { k: 'comm', n: 'Comunicação', col: '#7b68ee', items: svItems(['telecom', 'post']) },
   { k: 'garbage', n: 'Lixo', col: '#8a7350', items: svItems(['garbage']) },
   { k: 'health', n: 'Saúde', col: '#ff8fa3', items: svItems(['health']) },
   { k: 'safety', n: 'Segurança', col: '#3156a8', items: svItems(['police', 'fire']) },
   { k: 'edu', n: 'Educação', col: '#f09a3e', items: svItems(['edu']) },
   { k: 'parks', n: 'Lazer', col: '#6fbf5a', items: svItems(['parks']) },
-  { k: 'transport', n: 'Transporte', col: '#f2c230', items: svItems(['transport']) },
-  { k: 'special', n: 'Especiais', col: '#d9c9a8', items: svItems(['gov', 'unique', 'monument']) },
+  { k: 'transport', n: 'Transporte', col: '#f2c230', items: () => [{ tool: { k: 'rail' }, n: 'Ferrovia', cost: 60, d: 'Trilhos para trens de passageiros e de carga (×4 sobre a água). Ligue à ferrovia externa na borda do mapa.', ms: 7, col: '#9aa0a6' }].concat(svItems(['transport'])()) },
+  { k: 'special', n: 'Especiais', col: '#d9c9a8', items: svItems(['gov', 'unique', 'signature', 'monument']) },
+  { k: 'tur', n: 'Turismo', col: '#c38d9e', items: svItems(['tourism']) },
+  { k: 'xarea', n: 'Áreas extrativistas', col: '#c9b14a', items: svItems(['industryarea']) },
   { k: 'districts', n: 'Distritos', col: '#a66cff', items: () => [{ tool: { k: 'newdist' }, n: 'Novo distrito', d: 'Cria um bairro e ativa o pincel', ms: FEATURES.districts }, ...G.districts.map((d, k) => ({ tool: { k: 'district', id: k + 1 }, n: 'Pintar ' + d.name, d: 'Arraste para incluir quadras', ms: FEATURES.districts, col: DIST_COLS[k % DIST_COLS.length] })), { tool: { k: 'undistrict' }, n: 'Apagar distrito', d: 'Arraste para remover quadras de qualquer distrito', ms: FEATURES.districts }] },
   { k: 'plot', n: 'Terrenos', col: '#ff6b4a', tool: { k: 'plot' } },
   { k: 'bulldoze', n: 'Demolir', col: '#ff5a4d', tool: { k: 'bulldoze' } },
 ];
 
+const TOOL_GROUPS = [['inspect'], ['roads', 'zones', 'districts', 'plot'], ['power', 'water', 'garbage', 'comm'], ['health', 'safety', 'edu', 'parks', 'tur'], ['transport'], ['special', 'xarea'], ['bulldoze']];
+const CAT_ICON = { inspect: '⌕', roads: '═', zones: '▦', districts: '⬡', plot: '⊞', power: 'ϟ', water: '≈', garbage: '♻', comm: '⌁', health: '✚', safety: '⛨', edu: '✎', parks: '♣', tur: '⌂', transport: '⇄', special: '♜', xarea: '⛏', bulldoze: '✖' };
+// mapa de informação que abre junto com cada categoria de ferramenta
+const CAT_VIEW = { power: 'power', water: 'water', garbage: 'garbage', comm: 'net', health: 'health', safety: 'crime', edu: 'edu0', parks: 'tour', tur: 'tour', transport: 'transport', xarea: 'resources', districts: 'districts', zones: null, roads: 'traffic' };
+let AUTO_VIEW = null;
 function buildTools() {
-  $('tools').innerHTML = CATS.map(c => `<button data-c="${c.k}"><i style="background:${c.col}"></i>${c.n}</button>`).join('');
+  $('tools').innerHTML = TOOL_GROUPS.map(g => `<div class="tg">${g.map(k => CATS.find(c => c.k === k)).filter(Boolean).map(c => `<button data-c="${c.k}" title="${c.n}"><i style="color:${c.col}">${CAT_ICON[c.k] || '•'}</i><span>${({ inspect: 'Inspecionar', comm: 'Comunic.', xarea: 'Extração', transport: 'Transporte', districts: 'Distritos', special: 'Especiais', bulldoze: 'Demolir' })[c.k] || c.n}</span></button>`).join('')}</div>`).join('');
   $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return; const c = CATS.find(x => x.k === b.dataset.c); pickCat(c); };
 }
 function pickCat(c) {
+  const want = c && CAT !== c.k && !c.tool ? CAT_VIEW[c.k] : undefined;
+  if (want !== undefined && want && VIEWS[want] && (VIEW === null || VIEW === AUTO_VIEW)) { AUTO_VIEW = want; setView(want); }
+  else if ((want === undefined || want === null) && AUTO_VIEW && VIEW === AUTO_VIEW) { AUTO_VIEW = null; setView(null); }
   if (c.tool) { CAT = null; $('palette').hidden = true; setTool(c.tool); }
   else if (CAT === c.k) { CAT = null; $('palette').hidden = true; setTool({ k: 'inspect' }); }
   else { CAT = c.k; renderPalette(); $('palette').hidden = false; }
@@ -84,11 +95,18 @@ function updateGhost(sx, sy) {
   R.ghost = null;
   if (TOOL.k === 'sv') {
     const [ox, oy] = svOrigin(TOOL.type, tx, ty), s = SV[TOOL.type], err = svCheck(TOOL.type, ox, oy);
-    R.ghost = { tiles: [], rect: [ox, oy, s.w, s.h, !err], r: s.r };
+    R.ghost = { tiles: [], rect: [ox, oy, s.w, s.h, !err], r: XAREA[TOOL.type] ? 5 : s.r };
     txt = `<b>${esc(s.n)}</b> · ${money(s.cost)}${err ? `<br><span class="neg">${esc(err)}</span>` : ''}`;
+    if (s.aquifer && inb(ox, oy)) { const a = aquiferAt(ox, oy); txt += `<br>Vazão do aquífero: <b>${pct(a.yield)}</b>${a.q < 0.85 ? ` · <span class="neg">água contaminada (${pct(1 - a.q)})</span>` : ''}`; }
   } else if (drag && !drag.pan && drag.start) {
     const a = drag.start, b = [tx, ty];
-    if (TOOL.k === 'road' || TOOL.k === 'line') {
+    if (TOOL.k === 'rail') {
+      const ts = lPath(a, b); let cost = 0; const tiles = ts.map(([x, y]) => { const ok = canRail(x, y) && !G.t.rail[idx(x, y)]; if (ok) cost += railCost(x, y); return [x, y, ok]; });
+      R.ghost = { tiles }; txt = `Ferrovia · ${money(cost)}`;
+    } else     if (TOOL.k === 'rflag') {
+      const ts = lPath(a, b); let cost = 0; const tiles = ts.map(([x, y]) => { const ok = !canFlag(x, y, TOOL.f); if (ok) cost += flagCost(idx(x, y), TOOL.f); return [x, y, ok]; });
+      R.ghost = { tiles }; txt = `${RFLAG[TOOL.f].n} · ${money(cost)}`;
+    } else if (TOOL.k === 'road' || TOOL.k === 'line') {
       const ts = lPath(a, b); let cost = 0;
       const tiles = ts.map(([x, y]) => { const ok = TOOL.k === 'road' ? canRoad(x, y) : (owned(x, y) && !G.t.road[idx(x, y)] && G.t.bld[idx(x, y)] < 0); if (ok) cost += TOOL.k === 'road' ? roadCost(x, y, TOOL.type) : 15; return [x, y, ok]; });
       R.ghost = { tiles }; txt = `${ts.length} quadras · ${money(cost)}${cost > G.cash ? ' <span class="neg">sem dinheiro</span>' : ''}`;
@@ -101,10 +119,12 @@ function updateGhost(sx, sy) {
     R.ghost = { tiles: [[tx, ty, owned(tx, ty)]] };
     if (TOOL.k === 'road') txt = `${ROADS[TOOL.type].n} · ${money(ROADS[TOOL.type].cost)} por quadra (×4 sobre a água)`;
     if (TOOL.k === 'zone') txt = ZONES[TOOL.z].n;
+    if (TOOL.k === 'xing') { const i = idx(tx, ty), ok = G.t.road[i] && isXing(i); R.ghost = { tiles: [[tx, ty, ok]] }; txt = `${XING[TOOL.v].n} · ${money(XING[TOOL.v].cost)}${ok ? ' · atual: ' + XING[G.t.xing[i]].n : '<br><span class="neg">Escolha um cruzamento</span>'}`; }
+    if (TOOL.k === 'rflag') { const e = canFlag(tx, ty, TOOL.f); txt = `${RFLAG[TOOL.f].n}${e ? '<br><span class="neg">' + e + '</span>' : ''}`; }
   } else if (TOOL.k === 'inspect' && inb(tx, ty)) {
     const i = idx(tx, ty), b = bldAt(tx, ty);
     if (b) txt = `<b>${esc(bName(b))}</b>${b.type === 'Z' ? ' · nível ' + b.lv : ''}`;
-    else if (G.t.road[i]) txt = `${ROADS[G.t.road[i]].n} · ${pct(Math.min(1, congestion(i)))} da capacidade · conservação ${pct(G.t.cond[i])}`;
+    else if (G.t.road[i]) txt = `${ROADS[G.t.road[i]].n}${G.t.rdir[i] ? ' (mão única)' : ''}${G.t.acc[i] ? ' · <span class="neg">acidente</span>' : ''}${G.t.xing[i] ? ' · ' + XING[G.t.xing[i]].n : ''}${G.t.rflag[i] ? ' · ' + Object.keys(RFLAG).filter(f => G.t.rflag[i] & f).map(f => RFLAG[f].n.replace(/^(Arborizar via|Enterrar via \(túnel\))$/, m => m.startsWith('Arb') ? 'arborizada' : 'túnel')).join(', ') : ''}` + ` · ${pct(Math.min(1, congestion(i)))} da capacidade · conservação ${pct(G.t.cond[i])}`;
     else if (G.t.ter[i]) txt = R.wpoll[i] > 0.1 ? `Água poluída (${pct(Math.min(1, R.wpoll[i]))})` : 'Rio / lago';
     else txt = `Valor da terra ${Math.round(G.t.lv[i])}${G.t.res[i] ? ' · ' + ['', 'Solo fértil', 'Floresta', 'Minério', 'Petróleo'][G.t.res[i]] : ''}${G.t.dist[i] ? ' · ' + esc(G.districts[G.t.dist[i] - 1].name) : ''}`;
   }
@@ -112,7 +132,11 @@ function updateGhost(sx, sy) {
 }
 
 function applyTool(a, b) {
-  if (TOOL.k === 'road') { for (const [x, y] of lPath(a, b)) placeRoad(x, y, TOOL.type); }
+  if (TOOL.k === 'road') { const pth = lPath(a, b); for (const [x, y] of pth) placeRoad(x, y, TOOL.type); if (ROADS[TOOL.type].oneway) setOneWay(pth); else for (const [x, y] of pth) if (inb(x, y) && G.t.road[idx(x, y)] === TOOL.type) G.t.rdir[idx(x, y)] = 0; }
+  else if (TOOL.k === 'rflag') { let n = 0; for (const [x, y] of lPath(a, b)) if (placeFlag(x, y, TOOL.f)) n++; if (!n) toast(canFlag(b[0], b[1], TOOL.f) || 'Dinheiro insuficiente', 'bad'); }
+  else if (TOOL.k === 'rail') { let n = 0; for (const [x, y] of lPath(a, b)) if (placeRail(x, y)) n++; if (n) markDirty(); }
+  else if (TOOL.k === 'tline') lineToolClick(b[0], b[1]);
+  else if (TOOL.k === 'xing') { const e = setXing(b[0], b[1], TOOL.v); if (e) toast(e, 'bad'); }
   else if (TOOL.k === 'line') { for (const [x, y] of lPath(a, b)) placeLine(x, y); }
   else if (TOOL.k === 'zone') { for (const [x, y] of rectTiles(a, b)) placeZone(x, y, TOOL.z); }
   else if (TOOL.k === 'dezone') { for (const [x, y] of rectTiles(a, b)) { if (!owned(x, y)) continue; const i = idx(x, y); const bb = bldAt(x, y); if (bb && bb.type === 'Z') removeBld(bb, 'zona removida'); G.t.zone[i] = 0; } }
@@ -190,7 +214,7 @@ function bindInput() {
     if (key === '-') { zoomAt(-1, -1, 0.8); return; }
     if (EDIT.on) return;
     if (e.key === ' ') { e.preventDefault(); if (!spaceDown) { spaceDown = true; setSpeed(SPEED ? 0 : (LASTSPEED || 1)); } }
-    else if (e.key >= '1' && e.key <= '3') setSpeed(+e.key);
+    else if (e.key >= '1' && e.key <= '4') setSpeed(+e.key);
     else if (e.key === 'Escape') { setTool({ k: 'inspect' }); CAT = null; $('palette').hidden = true; setView(null); R.sel = null; R.selAgent = null; R.routeSel = -1; renderInsp(); closePanel(); pickCat(CATS[0]); }
     else if (key === 'b') pickCat(CATS.find(c => c.k === 'bulldoze'));
   });
@@ -226,18 +250,20 @@ function updateTop() {
   const proj = projectMonth();
   $('cNet').textContent = (proj >= 0 ? '+' : '') + money(proj) + '/mês'; $('cNet').className = proj >= 0 ? 'pos' : 'neg';
   $('cPop').textContent = (S.pop || 0).toLocaleString('pt-BR');
-  const nx = MILESTONES[G.ms + 1]; $('cMs').textContent = MILESTONES[G.ms].n + (nx ? ' → ' + nx.pop : '');
-  $('cDate').textContent = dateStr(); $('cTime').textContent = clock();
+  const nx = MILESTONES[G.ms + 1]; $('cMs').textContent = G.ms + ' · ' + MILESTONES[G.ms].n; $('xpFill').style.width = (xpProgress() * 100).toFixed(1) + '%';
+  $('xpBar').title = nx ? `XP ${Math.floor(G.xp || 0).toLocaleString('pt-BR')} de ${nx.xp.toLocaleString('pt-BR')} para ${nx.n}` : 'Marco máximo'; $('devN').textContent = G.devPts ? G.devPts : '';
+  $('cDate').textContent = dateStr(); $('cDate').title = $('cTime').title = season() + ' · semana ' + weekOf() + ' do mês · 1 ciclo de dia e noite = 1 mês'; $('cTime').textContent = clock() + ' · s' + weekOf() + (G.wx ? ' · ' + wxLabel() : '');
   $('cHappy').textContent = S.hh ? Math.round(S.happy) + '%' : '—';
   $('cUnemp').textContent = S.wf ? pct(S.unemp) : '—';
   const inf = inflation(); $('cInfl').textContent = (inf * 100).toFixed(1) + '%'; $('cInfl').className = inf > 0.06 ? 'neg' : '';
   $('cRating').textContent = G.rating; $('cFlow').textContent = pct(R.flow);
-  for (const k of ['R', 'C', 'I', 'O']) $('d' + k).style.height = Math.max(0, G.demand[k]) * 100 + '%';
+  for (const k of ['C', 'I', 'O']) $('d' + k).style.height = Math.max(0, G.demand[k]) * 100 + '%';
+  const RD = G.demand.RD || { L: G.demand.R, M: 0, H: 0, A: 0 }; for (const k of ['L', 'M', 'H', 'A']) { const v = msUnlocked(ZONES[{ L: 1, M: 7, H: 2, A: 10 }[k]].ms) ? Math.max(0, RD[k]) : 0; $('dR' + k).style.height = v * 100 + '%'; }
   document.querySelectorAll('.speed button').forEach(b => b.classList.toggle('on', +b.dataset.s === SPEED));
   const unread = G.msgs.filter(m => m.type === 'bad').length; $('msgN').textContent = PANEL === 'msgs' ? '' : (R.unread || '') + '';
 }
 function projectMonth() {
-  const d = (G.day % MONTH_DAYS) + (G.hour / 24);
+  const d = monthFrac() * MONTH_DAYS;
   const L = G.lastAcc;
   if (d < 3 && L) return totalInc(L) - totalExp(L);
   return (totalInc(G.acc) - totalExp(G.acc)) / Math.max(0.5, d) * MONTH_DAYS;
@@ -245,21 +271,25 @@ function projectMonth() {
 
 // ---------- Painéis ----------
 const PANELS = {
-  econ: { n: 'Economia', tabs: { geral: 'Visão geral', orc: 'Orçamento', imp: 'Impostos', tar: 'Tarifas', emp: 'Empréstimos', prod: 'Produção', pol: 'Políticas', dist: 'Distritos', con: 'Contratos' } },
-  stats: { n: 'Estatísticas', tabs: { graf: 'Gráficos', pop: 'População', mob: 'Mobilidade' } },
+  econ: { n: 'Economia', tabs: { geral: 'Visão geral', fluxo: 'Fluxo do dinheiro', orc: 'Orçamento', imp: 'Impostos', tar: 'Tarifas', emp: 'Empréstimos', prod: 'Produção', pol: 'Políticas', dist: 'Distritos', con: 'Contratos' } },
+  stats: { n: 'Estatísticas', tabs: { graf: 'Gráficos', pop: 'População', mob: 'Mobilidade', hap: 'Felicidade', tur: 'Turismo', clima: 'Clima e desastres' } },
   views: { n: 'Mapas de dados', tabs: null },
+  prog: { n: 'Progresso', tabs: { ms: 'Marcos e XP', dev: 'Desenvolvimento' } },
+  trans: { n: 'Transporte', tabs: { lines: 'Linhas', carga: 'Carga e conexões' } },
   msgs: { n: 'Avisos', tabs: null },
   social: { n: 'Rede da cidade', tabs: null },
   menu: { n: 'Jogo', tabs: null },
 };
 function openPanel(k, tab) {
+  if (k === 'prod') { if (PANEL === 'econ' && PTAB === 'prod' && !tab) { closePanel(); return; } k = 'econ'; tab = 'prod'; }
   if (PANEL === k && !tab) { closePanel(); return; }
   PANEL = k; const P = PANELS[k]; PTAB = tab || (P.tabs ? Object.keys(P.tabs)[0] : null);
   $('panel').hidden = false; $('pTitle').textContent = P.n;
   $('pTabs').hidden = !P.tabs;
   $('pTabs').innerHTML = P.tabs ? Object.entries(P.tabs).map(([t, n]) => `<button data-t="${t}" class="${t === PTAB ? 'on' : ''}">${n}</button>`).join('') : '';
   if (k === 'msgs') R.unread = 0;
-  document.querySelectorAll('.menus button').forEach(b => b.classList.toggle('on', b.dataset.p === k));
+  if (k === 'trans') setView('transport');
+  document.querySelectorAll('.menus button').forEach(b => b.classList.toggle('on', b.dataset.p === (k === 'econ' && PTAB === 'prod' ? 'prod' : k)));
   renderPanel(true);
 }
 function closePanel() { PANEL = null; $('panel').hidden = true; document.querySelectorAll('.menus button').forEach(b => b.classList.remove('on')); }
@@ -267,7 +297,7 @@ function closePanel() { PANEL = null; $('panel').hidden = true; document.querySe
 const bar = (label, v, max, col, txt) => `<div class="rowbar"><span>${label}</span><div class="t"><i style="width:${clamp(max ? v / max * 100 : 0, 0, 100)}%;background:${col}"></i></div><b>${txt}</b></div>`;
 const slider = (id, label, v, min, max, step, unit) => `<label class="slider"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><b id="${id}V">${v}${unit}</b></label>`;
 const swc = (id, label, on, desc, dis) => `<label class="sw"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><span>${label}<small>${desc}</small></span></label>`;
-const locked = ms => `<p>Desbloqueia no marco <b>${MILESTONES[ms].n}</b> (${MILESTONES[ms].pop.toLocaleString('pt-BR')} habitantes).</p>`;
+const locked = ms => `<p>Desbloqueia no marco ${ms}: <b>${MILESTONES[ms].n}</b> (${MILESTONES[ms].xp.toLocaleString('pt-BR')} XP).</p>`;
 
 function renderPanel(force) {
   if (!PANEL) return;
@@ -281,8 +311,8 @@ function renderPanel(force) {
 }
 
 function accRows(A, sign) {
-  const rows = sign > 0 ? [['Imposto residencial', A.inc.res], ['Imposto comercial', A.inc.com], ['Imposto industrial', A.inc.ind], ['Imposto de escritórios', A.inc.off], ['Tarifas de serviços', A.inc.fees], ['Passagens', A.inc.fares], ['Estacionamento', A.inc.parking], ['Contratos de energia', A.inc.contracts]]
-    : [...Object.entries(A.exp.svc).map(([k, v]) => [BUDGET_KEYS[k], v]), ['Manutenção de vias', A.exp.roads], ['Empréstimos', A.exp.loans], ['Subsídios', A.exp.subsidy], ['Políticas', A.exp.policy], ['Multas de contrato', A.exp.penalty]];
+  const rows = sign > 0 ? [['Imposto residencial', A.inc.res], ['Imposto comercial', A.inc.com], ['Imposto industrial', A.inc.ind], ['Imposto de escritórios', A.inc.off], ['Tarifas de serviços', A.inc.fees], ['Passagens', A.inc.fares], ['Consultas médicas', A.inc.health || 0], ['Mensalidades escolares', A.inc.edu || 0], ['Estacionamento', A.inc.parking], ['Contratos de energia', A.inc.contracts]]
+    : [...Object.entries(A.exp.svc).map(([k, v]) => [BUDGET_KEYS[k] || SV_CAT_N[k] || k, v]), ['Manutenção de vias', A.exp.roads], ['Empréstimos', A.exp.loans], ['Subsídios', A.exp.subsidy], ['Políticas', A.exp.policy], ['Multas de contrato', A.exp.penalty]];
   const f = rows.filter(r => Math.abs(r[1]) >= 1); const mx = Math.max(1, ...f.map(r => Math.abs(r[1])));
   return f.map(([n, v]) => bar(n, Math.abs(v), mx, sign > 0 ? 'var(--good)' : 'var(--bad)', money(v))).join('') || '<p class="sub">Nada ainda.</p>';
 }
@@ -311,12 +341,13 @@ function panelHTML() {
         EDU.map((e, k) => slider('tr_' + k, e, G.tax.res[k], -10, 30, 1, '%')).join('') +
         `<h4>Empresas (comércio ${money(L.inc.com)} · indústria ${money(L.inc.ind)} · escritórios ${money(L.inc.off)})</h4>` +
         slider('tc', 'Comércio', G.tax.com, -10, 30, 1, '%') + slider('to', 'Escritórios', G.tax.off, -10, 30, 1, '%') + slider('te', 'Extração', G.tax.ext, -10, 30, 1, '%') +
-        [4, 5, 6, 7].map(r => slider('ti_' + (r - 4), RES[r], G.tax.ind[r - 4], -10, 30, 1, '%')).join('');
+        `<h4>Indústria, por produto</h4>` + IND.map(r => slider('ti_' + r, RES[r], G.tax.ind[r] ?? 10, -10, 30, 1, '%')).join('');
     }
     if (PTAB === 'tar') {
       return `<p>Tarifas cobradas diretamente das famílias. Acima de 100% pesam na felicidade.</p>` +
         slider('fp', 'Energia', G.fees.power, 50, 200, 10, '%') + slider('fw', 'Água e esgoto', G.fees.water, 50, 200, 10, '%') + slider('fg', 'Coleta de lixo', G.fees.garbage, 50, 200, 10, '%') +
         slider('ff', 'Passagem de ônibus', G.fees.fare, 0, 6, 0.5, '') + slider('fk', 'Estacionamento (diária)', G.fees.parking, 0, 10, 1, '') +
+        `<h4>Saúde e educação</h4><p class="sub">Cobrar consultas e mensalidades traz receita, mas pesa no bolso e na felicidade dos mais pobres; a mensalidade reduz a matrícula.</p>` + slider('fh', 'Consulta médica', G.fees.health || 0, 0, 10, 1, '$') + slider('fe', 'Mensalidade escolar (dia)', G.fees.edu || 0, 0, 10, 1, '$') +
         `<h4>Parcerias público-privadas</h4>` + (msUnlocked(FEATURES.ppp) ?
           swc('pp_garbage', 'Conceder a coleta de lixo', G.priv.garbage, 'A empresa paga construção e salários; a tarifa sobe 60% e a cidade fica com 20% dela') +
           swc('pp_transport', 'Conceder os ônibus', G.priv.transport, 'A empresa opera de graça; passagem 40% mais cara e a cidade fica com 15%') : locked(FEATURES.ppp));
@@ -329,15 +360,11 @@ function panelHTML() {
         <div class="row">${[[20000, 24], [60000, 48], [150000, 120]].map(([a, m]) => `<button class="loan" data-a="${a}" data-m="${m}" ${!rt.max ? 'disabled' : ''}>${money(a)} em ${m} meses</button>`).join('')}</div>
         <h4>Empréstimos ativos</h4>${G.loans.length ? `<table><tr><th>Saldo</th><th>Juros</th><th>Parcela</th><th>Meses</th><th></th></tr>${G.loans.map((l, k) => `<tr><td>${money(l.left)}</td><td>${l.rate}%</td><td>${money(l.pay)}</td><td>${l.monthsLeft}</td><td><button class="payoff" data-k="${k}">Quitar</button></td></tr>`).join('')}</table>` : '<p class="sub">Nenhum.</p>'}`;
     }
-    if (PTAB === 'prod') {
-      const p = G.mk.prev;
-      return `<p>Produção e consumo de ontem. Verde: superávit exportado. Vermelho: déficit importado (mais caro pelo frete).</p><table><tr><th>Recurso</th><th>Produz</th><th>Consome</th><th>Saldo</th><th>Preço</th></tr>` +
-        RES.map((n, r) => { const d = p.S[r] - p.D[r]; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${RES_COL[r]};margin-right:5px"></i>${n}</td><td>${Math.round(p.S[r])}</td><td>${Math.round(p.D[r])}</td><td class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : ''}${Math.round(d)}</td><td>$${G.mk.price[r].toFixed(1)} <small class="${G.mk.price[r] >= BASE_PRICE[r] ? 'pos' : 'neg'}">${G.mk.price[r] >= BASE_PRICE[r] ? '▲' : '▼'}</small></td></tr>`; }).join('') +
-        `</table><div class="kv" style="margin-top:10px"><span>Varejo: procura × capacidade</span><b>${Math.round(p.rd)} × ${Math.round(p.rc)}</b><span>Exportação</span><b>${money(p.expV || 0)}/dia</b><span>Importação</span><b>${money(p.impV || 0)}/dia</b>${G.mk.recession ? '<span>Mercado externo</span><b class="neg">Em recessão</b>' : ''}</div>`;
-    }
+    if (PTAB === 'prod') return renderProduction();
+    if (PTAB === 'fluxo') return renderMoneyFlow();
     if (PTAB === 'pol') {
       if (!msUnlocked(FEATURES.policies)) return locked(FEATURES.policies);
-      return Object.entries(POLICIES).map(([k, p]) => swc('po_' + k, p.n, G.pol[k], p.d)).join('');
+      return Object.entries(POLICIES).map(([k, p]) => swc('po_' + k, p.n, G.pol[k], p.d + (p.cost ? ' · Custo: ' + p.cost : ''))).join('');
     }
     if (PTAB === 'dist') {
       if (!msUnlocked(FEATURES.districts)) return locked(FEATURES.districts);
@@ -352,6 +379,9 @@ function panelHTML() {
         `<p class="sub">Sobra de energia agora: ${Math.round(R.power.prod - R.power.cons)} MW</p>`;
     }
   }
+  if (PANEL === 'stats' && PTAB === 'clima') return renderClimate();
+  if (PANEL === 'stats' && PTAB === 'hap') return renderHappiness();
+  if (PANEL === 'stats' && PTAB === 'tur') return renderTourism();
   if (PANEL === 'stats') {
     if (PTAB === 'graf') {
       const h = G.hist, last = a => a.length ? a[a.length - 1] : 0;
@@ -379,8 +409,10 @@ function panelHTML() {
     const groups = {}; for (const [k, v] of Object.entries(VIEWS)) (groups[v.g] = groups[v.g] || []).push([k, v]);
     return `<p>Escolha um mapa para pintar a cidade com dados. Clique de novo para voltar à vista normal.</p>` + Object.entries(groups).map(([g, vs]) => `<h4>${g}</h4><div class="vgrid">${vs.map(([k, v]) => `<button data-v="${k}" class="${VIEW === k ? 'on' : ''}">${v.n}</button>`).join('')}</div>`).join('');
   }
+  if (PANEL === 'prog') return renderProgress(PTAB);
+  if (PANEL === 'trans') return renderTransport(PTAB);
   if (PANEL === 'social') return renderSocial();
-  if (PANEL === 'msgs') return G.msgs.length ? G.msgs.map(m => `<div class="msg ${m.type}"><small>${m.d}</small>${esc(m.txt)}</div>`).join('') : '<p class="sub">Sem avisos.</p>';
+  if (PANEL === 'msgs') return issueSummary() + (G.msgs.length ? G.msgs.map(m => `<div class="msg ${m.type}"><small>${m.d}</small>${esc(m.txt)}</div>`).join('') : '<p class="sub">Sem avisos.</p>');
   if (PANEL === 'menu') {
     return `<div class="row"><button id="mSave" class="pri">Salvar agora</button><button id="mLoad">Carregar salvo</button></div>
       <p class="sub">A cidade também é salva sozinha a cada mês de jogo, neste navegador.</p>
@@ -389,9 +421,11 @@ function panelHTML() {
       <h4>Código da cidade</h4><p class="sub">Copie para guardar ou levar para outro aparelho; cole um código para carregar.</p>
       <div class="row"><button id="mCopy">Copiar código</button><button id="mPaste">Carregar código colado</button></div><textarea id="mCode" rows="3" style="width:100%;background:#141b22;color:var(--ink);border:1px solid var(--line);border-radius:6px;margin-top:6px;font-size:12px" placeholder="Cole aqui um código de cidade"></textarea>
       <h4>Como jogar</h4><ul style="padding-left:18px;margin:0">
-      <li>Arraste com o botão direito (ou com Inspecionar) para mover; WASD/setas também movem, Q/E giram a visão 90°, a roda do mouse ou a pinça dão zoom no ponto do cursor. Espaço pausa, 1–3 mudam a velocidade, Esc cancela, B demole.</li>
+      <li>Arraste com o botão direito (ou com Inspecionar) para mover; WASD/setas também movem, Q/E giram a visão 90°, a roda do mouse ou a pinça dão zoom no ponto do cursor. Espaço pausa, 1–4 mudam a velocidade, Esc cancela, B demole.</li>
+      <li>Como no Cities: Skylines II, um ciclo de dia e noite é um mês: cerca de 12 min reais na velocidade 1, 6 na 2, 3 na 3 e 1,5 na 4 (ultra). A cada 3 meses muda a estação.</li>
       <li>Prédios só crescem em zonas encostadas numa rua (rodovias não dão acesso). Precisam de energia, água e esgoto para não abandonar.</li>
       <li>Energia passa por ruas, prédios e linhas de transmissão. A água chega pelos canos sob as ruas ligadas a uma bomba.</li>
+      <li>Sem rio por perto? Construa um poço artesiano sobre os veios do mapa Água subterrânea. Ele rende conforme o aquífero embaixo, esgota se superexplorado e se contamina com indústria ou aterro em cima.</li>
       <li>A água tem correnteza (veja as setas no mapa de esgoto): esgoto lançado rio acima de uma bomba contamina a água e adoece a população. No mar a corrente costeira também espalha o esgoto.</li>
       <li>Prédios sobem de nível quando famílias e empresas têm sobra de dinheiro depois do aluguel, impostos e contas.</li>
       <li>Clique em um prédio para ver moradores e trabalhadores; clique num morador para ver a rotina e segui-lo.</li></ul>`;
@@ -405,6 +439,7 @@ function bindPanel() {
   $('pTabs').onclick = e => { const b = e.target.closest('button'); if (b) openPanel(PANEL, b.dataset.t); };
   const body = $('pBody');
   body.addEventListener('input', e => {
+    if (transportInput(e.target)) { const lab = document.getElementById(e.target.id + 'V'); if (lab) lab.textContent = e.target.value + (e.target.id.startsWith('lp_') ? '$' : ''); return; }
     const el = e.target, id = el.id, v = +el.value;
     if (el.type === 'range') { const out = $(id + 'V'); if (out) out.textContent = v + (out.textContent.match(/[%]$/) ? '%' : ''); }
     if (id.startsWith('b_')) G.budget[id.slice(2)] = v;
@@ -412,7 +447,7 @@ function bindPanel() {
     else if (id === 'tc') G.tax.com = v; else if (id === 'to') G.tax.off = v; else if (id === 'te') G.tax.ext = v;
     else if (id.startsWith('ti_')) G.tax.ind[+id.slice(3)] = v;
     else if (id === 'fp') G.fees.power = v; else if (id === 'fw') G.fees.water = v; else if (id === 'fg') G.fees.garbage = v;
-    else if (id === 'ff') G.fees.fare = v; else if (id === 'fk') G.fees.parking = v;
+    else if (id === 'ff') G.fees.fare = v; else if (id === 'fk') G.fees.parking = v; else if (id === 'fh') G.fees.health = v; else if (id === 'fhot') G.fees.hotel = v; else if (id === 'fe') G.fees.edu = v;
     else if (el.classList.contains('dname')) { G.districts[+el.dataset.k].name = el.value.slice(0, 20) || 'Distrito'; }
   });
   body.addEventListener('change', e => {
@@ -431,6 +466,8 @@ function bindPanel() {
     const s = e.target.closest('[data-sf],[data-cit],[data-loc],[data-pet]');
     if (s) { socialClick(s); return; }
     const b = e.target.closest('button'); if (!b) return;
+    if (transportClick(b) || climateClick(b)) return;
+    if (b.dataset.dev) { const er = buyDev(b.dataset.dev); if (er) toast(er, 'bad'); renderPanel(true); return; }
     if (b.classList.contains('loan')) { const er = takeLoan(+b.dataset.a, +b.dataset.m); if (er) toast(er, 'bad'); renderPanel(true); }
     else if (b.classList.contains('payoff')) { const l = G.loans[+b.dataset.k]; if (G.cash < l.left) toast('Dinheiro insuficiente para quitar', 'bad'); else { G.cash -= l.left; G.loans.splice(+b.dataset.k, 1); renderPanel(true); } }
     else if (b.classList.contains('offer')) { acceptOffer(+b.dataset.id); renderPanel(true); }
@@ -489,7 +526,7 @@ function renderInsp() {
       const edu = [0, 0, 0, 0]; cits.forEach(c => edu[c.e]++);
       if (hhs.some(x => x.highRent)) iss.push('Aluguel alto');
       const hap = hhs.length ? hhs.reduce((a, x) => a + x.hap, 0) / hhs.length : 0;
-      const nextC = b.lv < 5 ? LVCOST_R[b.lv - 1] * (b.z === 2 ? 6 : 1) : 0;
+      const nextC = b.lv < 5 ? LVCOST_R[b.lv - 1] * (ZRES[b.z] || ZRES[1]).lvc : 0;
       h += `<div class="kv"><span>Famílias</span><b>${hhs.length} / ${capOf(b)}</b><span>Moradores</span><b>${cits.length}</b><span>Felicidade</span><b>${Math.round(hap)}%</b><span>Aluguel por família</span><b>${money(bRent(b) / capOf(b))}/dia</b><span>Consumo</span><b>${bPower(b).toFixed(1)} MW · ${bWater(b).toFixed(1)} m³</b><span>Lixo</span><b>${Math.round(b.garb)} ton</b><span>Criminalidade</span><b>${Math.round(b.crime || 0)}</b><span>Escolaridade</span><b>${edu.join(' / ')}</b></div>`;
       if (nextC) h += `<div class="sub" style="margin-top:6px">Reforma para o nível ${b.lv + 1}: ${money(b.xp)} de ${money(nextC)}</div><div class="cap"><i style="width:${clamp(b.xp / nextC, 0, 1) * 100}%;background:var(--good)"></i></div>`;
       h += `<h4 style="margin:8px 0 4px;font-size:13px;color:var(--mut)">Moradores</h4>` + hhs.map(x => `<div style="font-size:12px;margin:3px 0"><b>${WEALTH[wealthClass(x.cash)]}</b> · caixa ${money(x.cash)} · sobra ${money(x.sur)}/dia<br>${x.m.map(id => G.cits[id]).filter(Boolean).map(c => `<button class="lnk" data-c="${c.id}">${esc(c.n.split(' ')[0])} (${c.a})</button>`).join(', ')}</div>`).join('');
@@ -508,6 +545,13 @@ function renderInsp() {
     h += `<div class="sub">${BUDGET_KEYS[s.c] || 'Especial'} · eficiência ${pct(b.eff ?? svEff(b))}</div><div class="sub">${svDesc(s)}</div><div class="kv">`;
     if (tot) h += `<span>Servidores</span><b>${b.wk.length} / ${tot}</b>`;
     if (s.store) h += `<span>Aterro ocupado</span><b>${pct(Math.min(1, b.used / s.store))}</b>`;
+    if (s.net) h += `<span>Sinal médio na área</span><b>${pct(Math.min(1, R.net[idx(b.x, b.y)] / 0.6))}</b>`;
+    if (s.batt) h += `<span>Carga guardada</span><b>${Math.round(G.battE || 0)} de ${Math.round((R.battCap || 0) * 6)}</b>`;
+    if (s.hydro) h += `<span>Fluxo do rio</span><b>${pct(hydroFactor(b))}</b>`;
+    if (s.cells) h += `<span>Presos</span><b>${G.prisoners || 0} / ${Math.round(prisonCap())}</b>`;
+    if (XAREA[b.type]) h += `<span>Área explorada</span><b>${b.xt || 0} quadras · raio ${xareaR(b)}</b><span>Produção</span><b>${(b.xq || 0).toFixed(1)} de ${RES[XAREA[b.type].r]}/dia</b><span>Receita</span><b>${money(b.xv || 0)}/dia</b>`;
+    if (SIG[b.type]) h += `<span>Bônus local</span><b>empresas +12% · moradores +4 de felicidade (raio ${SV[b.type].r})</b>`;
+    if (b.type === 'recycle') h += `<span>Lixo reciclado (total)</span><b>${Math.round(G.recycled || 0).toLocaleString('pt-BR')} kg</b>`;
     if (s.graves) h += `<span>Túmulos ocupados</span><b>${Math.round(b.used)} / ${s.graves}</b>`;
     if (s.mw) h += `<span>Geração</span><b>${(s.mw * (s.wind ? R.wind[i] : 1) * (b.type === 'solar' ? 0.55 : 1)).toFixed(1)} MW</b>`;
     if (b.type === 'pump') { const w = waterTileNear(b); h += `<span>Qualidade da água captada</span><b class="${w >= 0 && R.wpoll[w] > 0.3 ? 'neg' : ''}">${pct(1 - Math.min(1, w >= 0 ? R.wpoll[w] : 0))}</b>`; }
@@ -516,10 +560,12 @@ function renderInsp() {
     if (tot) h += EDU.map((e, l) => { const f = b.wk.filter(id => G.cits[id] && G.cits[id].jr === l).length; return b.jobs[l] ? bar(e, f, b.jobs[l], '#4a8ef0', f + '/' + b.jobs[l]) : ''; }).join('');
   }
   if (iss.length) h = h.replace('</h3>', `</h3><div class="issues">${iss.map(x => `<span>${x}</span>`).join('')}</div>`);
+  const sv3 = SV[b.type]; if (sv3 && sv3.c !== 'monument' && b.type !== 'busstop' && b.type !== 'park') h += `<div class="row"><button id="iExt" ${(b.ext || 0) >= EXT_MAX ? 'disabled' : ''}>${(b.ext || 0) >= EXT_MAX ? 'Extensões no máximo' : '+ ' + (EXT_N[sv3.c] || 'Extensão') + ' (' + money(extCost(b)) + ')'}</button><small class="sub"> ${b.ext || 0}/${EXT_MAX} extensões · capacidade ${pct(capM(b))}</small></div>`;
   h += `<div class="row"><button id="iDemo">Demolir</button></div>`;
   el.innerHTML = h;
   $('iX').onclick = () => { R.sel = null; renderInsp(); };
   $('iDemo').onclick = () => { bulldoze(b.x, b.y); R.sel = null; renderInsp(); };
+  if ($('iExt')) $('iExt').onclick = () => { const er = addExtension(b); if (er) toast(er, 'bad'); renderInsp(); };
   el.querySelectorAll('[data-c]').forEach(x => x.onclick = () => { R.sel = { c: +x.dataset.c, from: b.id }; renderInsp(); });
 }
 function renderAgent(el, a) {
@@ -541,11 +587,13 @@ function renderCitizen(el, c) {
   const hh = G.hhs[c.hh], home = hh && G.blds[hh.b], work = c.job >= 0 ? G.blds[c.job] : null;
   const status = c.st === 'uni' ? 'Universitário(a)' : c.st === 'esc' ? 'Estudante' : c.a >= 65 ? 'Aposentado(a)' : c.a < 18 ? 'Menor de idade' : work ? (SV[work.type] ? 'Servidor(a) público(a)' : 'Empregado(a)') : 'Desempregado(a)';
   const isMayor = G.mayor === c.id;
+  R.selCit = c.id;
   el.innerHTML = `<button class="x" style="float:right" id="iX">×</button><h3>${esc(c.n)}</h3><div class="sub">${c.a} anos · ${EDU[c.e]} · ${status}${isMayor ? ' · Prefeito(a) da cidade' : ''}</div>
     <div class="kv"><span>Saúde</span><b>${Math.round(c.h)}%</b><span>Família</span><b>${hh ? WEALTH[wealthClass(hh.cash)] + ' · felicidade ' + Math.round(hh.hap) + '%' : '—'}</b>
     <span>Mora em</span><b>${home ? `<button class="lnk" data-b="${home.id}">${esc(bName(home))}</button>` : '—'}</b>
     <span>Trabalha em</span><b>${work ? `<button class="lnk" data-b="${work.id}">${esc(bName(work))}</button>` : '—'}</b>
     ${work ? `<span>Cargo exige</span><b>${EDU[c.jr]}${c.jr < c.e ? ' (abaixo da formação)' : ''}</b><span>Salário</span><b>${money(WAGE[c.jr] * G.wageIdx)}/dia</b><span>Deslocamento</span><b>${({ car: 'Carro', bus: 'Ônibus', walk: 'A pé', ride: 'Carona' })[c.mode] || '—'} · ${Math.round(c.cm)} min</b>` : ''}</div>
+    ${hhFactorsHTML(hh)}${thoughtsHTML(c)}
     <h4 style="margin:8px 0 4px;font-size:13px;color:var(--mut)">Diário</h4><ul class="log">${c.log.map(l => `<li>${esc(l)}</li>`).join('') || '<li>Nada registrado ainda.</li>'}</ul>
     <div class="row"><button id="iFollow" class="${G.follow === c.id ? 'on' : ''}">${G.follow === c.id ? 'Seguindo' : 'Seguir este cidadão'}</button>${R.sel.from !== undefined ? '<button id="iBack">Voltar ao prédio</button>' : ''}</div>`;
   $('iX').onclick = () => { R.sel = null; renderInsp(); };
@@ -575,3 +623,39 @@ function toast(txt, type) {
 }
 window.onNote = (txt, type) => { if (type !== 'info' || txt.startsWith('Bombeiros') === false) toast(txt, type); if (type === 'bad') R.unread = (R.unread || 0) + 1; };
 window.onMilestone = () => { if (CAT) renderPalette(); };
+
+// resumo dos alertas sobre os prédios (mesmos ícones do mapa)
+function issueSummary() {
+  const iss = R.issues || {}, keys = Object.keys(ISSUE).filter(k => iss[k]);
+  if (!keys.length) return '<p class="sub">Nenhum prédio com alerta agora.</p>';
+  return `<h4>Alertas nos prédios</h4><div class="isslist">${keys.sort((a, b) => iss[b] - iss[a]).map(k => `<span><i style="background:${ISSUE[k][1]}">${ISSUE[k][0]}</i>${ISSUE[k][2]} <b>${iss[k]}</b></span>`).join('')}</div><h4>Avisos</h4>`;
+}
+
+// ---------- Produção e fluxo do dinheiro ----------
+function renderProduction() {
+  const p = G.mk.prev, P = G.mk.price, cnt = {};
+  for (const b of G.blds) if (b && b.co && b.co.r !== undefined && !b.ab) cnt[b.co.r] = (cnt[b.co.r] || 0) + 1;
+  const row = r => { const d = p.S[r] - p.D[r], pr = P[r] / BASE_PRICE[r] - 1; return `<tr><td><i style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${RES_COL[r]};margin-right:5px"></i>${RES[r]}</td><td>${cnt[r] || 0}</td><td>${Math.round(p.S[r])}</td><td>${Math.round(p.D[r])}</td><td class="${d >= 0 ? 'pos' : 'neg'}">${d >= 0 ? '+' : ''}${Math.round(d)}</td><td>${money(P[r])}<small class="${pr >= 0 ? 'pos' : 'neg'}"> ${pr >= 0 ? '▲' : '▼'}${Math.round(Math.abs(pr) * 100)}%</small></td></tr>`; };
+  const tb = (t, list, note) => `<h4>${t}</h4><p class="sub">${note}</p><table class="prod"><tr><th>Recurso</th><th>Empresas</th><th>Produz</th><th>Consome</th><th>Saldo</th><th>Preço</th></tr>${list.map(row).join('')}</table>`;
+  const chain = IND.map(r => `<span class="chip" style="border-color:${RES_COL[r]}">${(RECIPE[r] || []).map(([q]) => RES[q]).join(' + ')} → <b>${RES[r]}</b></span>`).join(' ');
+  return `<p>Produção e consumo de ontem. Saldo positivo é exportado; déficit é importado, mais caro por causa do frete.</p>
+    ${tb('Matérias-primas', RAW, 'Extraídas nas zonas industriais sobre recursos naturais.')}
+    ${tb('Indústria', IND, 'Fábricas compram insumos e vendem bens para o comércio ou para fora.')}
+    ${tb('Serviços imateriais', IMM, 'Produzidos pelos escritórios; dependem de escolaridade e internet.')}
+    <div class="kv" style="margin-top:10px"><span>Varejo: procura × capacidade</span><b>${Math.round(p.rd)} × ${Math.round(p.rc)}</b><span>Exportação</span><b class="pos">${money(p.expV || 0)}/dia</b><span>Importação</span><b class="neg">${money(p.impV || 0)}/dia</b><span>Balança comercial</span><b class="${(p.expV || 0) >= (p.impV || 0) ? 'pos' : 'neg'}">${money((p.expV || 0) - (p.impV || 0))}/dia</b></div>
+    <h4>Cadeias produtivas</h4><div class="chips">${chain}</div>`;
+}
+function renderMoneyFlow() {
+  const L = G.lastAcc || G.acc, ti = totalInc(L), te = totalExp(L);
+  const inc = [['Imposto residencial', L.inc.res], ['Imposto comercial', L.inc.com], ['Imposto industrial', L.inc.ind], ['Imposto de escritórios', L.inc.off], ['Energia, água e lixo', L.inc.fees], ['Passagens', L.inc.fares], ['Consultas médicas', L.inc.health || 0], ['Mensalidades escolares', L.inc.edu || 0], ['Estacionamento', L.inc.parking], ['Contratos', L.inc.contracts], ['Outros (turismo, vendas)', L.inc.other]].filter(r => r[1] >= 1);
+  const exp = [...Object.entries(L.exp.svc).map(([k, v]) => [BUDGET_KEYS[k] || ({ industryarea: 'Áreas extrativistas', signature: 'Prédios assinatura', unique: 'Prédios únicos', gov: 'Administração' })[k] || k, v]), ['Manutenção de vias', L.exp.roads], ['Parcelas de empréstimos', L.exp.loans], ['Previdência', L.exp.pension], ['Subsídios (impostos negativos)', L.exp.subsidy], ['Políticas', L.exp.policy], ['Multas de contrato', L.exp.penalty]].filter(r => r[1] >= 1).sort((a, b) => b[1] - a[1]);
+  const stack = (rows, tot, cols) => `<div class="stack">${rows.map(([n, v], k) => `<i title="${esc(n)}: ${money(v)}" style="width:${(v / Math.max(1, tot) * 100).toFixed(2)}%;background:${cols[k % cols.length]}"></i>`).join('')}</div>`;
+  const ci = ['#3bb273', '#5fd39a', '#2e8b57', '#8fd16a', '#46b5d1', '#7aa6ff', '#c9a0ff', '#ffd166', '#e0e0a0', '#88c', '#aaa'], ce = ['#e15554', '#f08a5d', '#f9b248', '#d94f8a', '#b55ad1', '#8a6cf0', '#5a7bd1', '#c76', '#a55', '#d88', '#aaa', '#999', '#777'];
+  const tbl = (rows, tot, cols) => `<table class="flow">${rows.map(([n, v], k) => `<tr><td><i style="background:${cols[k % cols.length]}"></i>${esc(n)}</td><td>${money(v)}</td><td>${Math.round(v / Math.max(1, tot) * 100)}%</td></tr>`).join('')}</table>`;
+  const H = R.hhFlow, C = R.coFlow || {};
+  const hhT = H && H.n ? `<h4>Orçamento médio de uma família (por dia)</h4><div class="kv"><span>Renda</span><b class="pos">${money(H.inc / H.n)}</b><span>Imposto</span><b>${money(H.tax / H.n)}</b><span>Aluguel</span><b>${money(H.rent / H.n)}</b><span>Energia, água e lixo</span><b>${money(H.util / H.n)}</b><span>Saúde e escola</span><b>${money(H.svc / H.n)}</b><span>Compras no comércio</span><b>${money(H.cons / H.n)}</b><span>Transporte</span><b>${money(H.trans / H.n)}</b><span>Sobra</span><b class="${H.inc - H.tax - H.rent - H.util - H.svc - H.cons - H.trans >= 0 ? 'pos' : 'neg'}">${money((H.inc - H.tax - H.rent - H.util - H.svc - H.cons - H.trans) / H.n)}</b></div>` : '';
+  const coT = Object.keys(C).length ? `<h4>Empresas (total de ontem)</h4><table class="flow"><tr><th></th><th>Receita</th><th>Insumos</th><th>Frete</th><th>Salários</th><th>Aluguel</th><th>Imposto</th><th>Lucro</th></tr>${[['C', 'Comércio'], ['I', 'Indústria'], ['X', 'Extração'], ['O', 'Escritórios']].filter(([k]) => C[k]).map(([k, n]) => { const c = C[k]; return `<tr><td>${n} (${c.n})</td><td>${money(c.rev)}</td><td>${money(c.inp)}</td><td>${money(c.trans)}</td><td>${money(c.wages)}</td><td>${money(c.rent)}</td><td>${money(c.tax)}</td><td class="${c.profit >= 0 ? 'pos' : 'neg'}">${money(c.profit)}</td></tr>`; }).join('')}</table>` : '';
+  return `<p>Para onde vai cada real da prefeitura (${G.lastAcc ? 'mês passado' : 'este mês até agora'}).</p>
+    <div class="kv"><span>Receitas</span><b class="pos">${money(ti)}</b><span>Despesas</span><b class="neg">${money(te)}</b><span>Resultado</span><b class="${ti - te >= 0 ? 'pos' : 'neg'}">${money(ti - te)}</b><span>Obras (fora do resultado)</span><b>${money(L.exp.build || 0)}</b></div>
+    <h4>De onde vem</h4>${stack(inc, ti, ci)}${tbl(inc, ti, ci)}<h4>Para onde vai</h4>${stack(exp, te, ce)}${tbl(exp, te, ce)}${hhT}${coT}`;
+}

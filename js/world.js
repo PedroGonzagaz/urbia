@@ -2,7 +2,7 @@
 // ---------- Estado ----------
 let G = null;          // estado salvo
 const R = {};          // estado derivado (recalculado)
-const TILE_KEYS = { ter: Uint8Array, elev: Float32Array, res: Uint8Array, tree: Uint8Array, road: Uint8Array, cond: Float32Array, zone: Uint8Array, bld: Int32Array, line: Uint8Array, dist: Uint8Array, lv: Float32Array, poll: Float32Array, flow: Uint8Array };
+const TILE_KEYS = { ter: Uint8Array, elev: Float32Array, res: Uint8Array, tree: Uint8Array, road: Uint8Array, cond: Float32Array, zone: Uint8Array, bld: Int32Array, line: Uint8Array, dist: Uint8Array, lv: Float32Array, poll: Float32Array, flow: Uint8Array, aq: Float32Array, aqb: Uint8Array, aqc: Float32Array, rdir: Uint8Array, rflag: Uint8Array, xing: Uint8Array, acc: Uint8Array, rail: Uint8Array };
 
 function vnoise(x, y, s, seed) {
   const xi = Math.floor(x / s), yi = Math.floor(y / s), fx = x / s - xi, fy = y / s - yi;
@@ -19,16 +19,16 @@ function newGame(seed) {
 function newGameBase(seed) {
   rand = mkRng(seed);
   G = {
-    v: 1, name: 'Urbia', seed, day: 0, hour: 7, min: 0, cash: 70000,
+    v: 1, name: 'Urbia', seed, day: 0, hour: 6, min: 0, vt: 0, ticks: 0, sh: 0, xp: 0, msV: 3, devPts: 0, dev: {}, popMax: 0, xpSrc: { build: 0, grow: 0, happy: 0 }, cash: 70000,
     t: {}, plots: new Array(PW * PW).fill(0), plotsBought: 0,
     blds: [], nextB: 0, hhs: [], nextH: 0, cits: [], nextC: 0,
     districts: [], ms: 0,
-    tax: { res: [9, 9, 9, 9], com: 10, ind: [10, 10, 10, 10], ext: 10, off: 10 },
+    tax: { res: [9, 9, 9, 9], com: 10, ind: new Array(NRES).fill(10), ext: 10, off: 10 },
     budget: Object.fromEntries(Object.keys(BUDGET_KEYS).map(k => [k, 100])),
     fees: { power: 100, water: 100, garbage: 100, fare: 2, parking: 0 },
     priv: { garbage: false, transport: false },
     pol: {}, loans: [], contracts: [], offers: [],
-    mk: { price: BASE_PRICE.slice(), walk: BASE_PRICE.map(() => 1), phase: BASE_PRICE.map(() => rand() * 6.28), per: BASE_PRICE.map(() => 18 + rand() * 30), prev: { fs: new Array(9).fill(0), fb: new Array(9).fill(0), util: 1, ratio: 0, S: new Array(9).fill(0), D: new Array(9).fill(0), rd: 0, rc: 0, exp: new Array(9).fill(0), imp: new Array(9).fill(0) }, recession: 0, boom: 0 },
+    mk: { price: BASE_PRICE.slice(), walk: BASE_PRICE.map(() => 1), phase: BASE_PRICE.map(() => rand() * 6.28), per: BASE_PRICE.map(() => 18 + rand() * 30), prev: { fs: new Array(NRES).fill(0), fb: new Array(NRES).fill(0), util: 1, ratio: 0, S: new Array(NRES).fill(0), D: new Array(NRES).fill(0), rd: 0, rc: 0, exp: new Array(NRES).fill(0), imp: new Array(NRES).fill(0) }, recession: 0, boom: 0 },
     cpi: 1, wageIdx: 1, cpiHist: [1],
     acc: newAcc(), lastAcc: null,
     hist: { pop: [], cash: [], net: [], unemp: [], happy: [], cpi: [], exp: [], imp: [], births: [], deaths: [], traffic: [], tour: [] },
@@ -39,7 +39,7 @@ function newGameBase(seed) {
   G.t.bld.fill(-1); G.t.cond.fill(1); G.t.lv.fill(20);
 }
 
-function newAcc() { return { inc: { res: 0, com: 0, ind: 0, off: 0, fees: 0, fares: 0, parking: 0, contracts: 0, other: 0 }, exp: { svc: {}, roads: 0, loans: 0, pension: 0, subsidy: 0, policy: 0, penalty: 0, build: 0 } }; }
+function newAcc() { return { inc: { res: 0, com: 0, ind: 0, off: 0, fees: 0, fares: 0, health: 0, edu: 0, parking: 0, contracts: 0, other: 0 }, exp: { svc: {}, roads: 0, loans: 0, pension: 0, subsidy: 0, policy: 0, penalty: 0, build: 0 } }; }
 
 function computeWaterDist() {
   const d = R.dWater = new Float32Array(N).fill(99), q = [];
@@ -69,7 +69,7 @@ function initRuntime() {
 const owned = (x, y) => inb(x, y) && G.plots[plotOf(x, y)] === 1;
 const bldAt = (x, y) => { const id = G.t.bld[idx(x, y)]; return id >= 0 ? G.blds[id] : null; };
 const isZoneB = b => b && b.type === 'Z';
-const kindOf = b => b.type === 'Z' ? (b.co ? b.co.k : ZONES[b.z].kind) : 'S';
+const kindOf = b => b.type === 'Z' ? (b.co && !b.co.mixed ? b.co.k : ZONES[b.z].kind) : 'S';
 function footprint(b, fn) { for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) fn(x, y, idx(x, y)); }
 function perimeter(x0, y0, w, h, fn) {
   for (let x = x0; x < x0 + w; x++) { fn(x, y0 - 1); fn(x, y0 + h); }
@@ -133,7 +133,7 @@ function placeRoad(x, y, type) {
   const c = roadCost(x, y, type); if (G.cash < c) return false;
   const b = bldAt(x, y); if (b) removeBld(b, 'via construída');
   G.t.road[i] = type; G.t.cond[i] = 1; G.t.zone[i] = 0; G.t.tree[i] = 0; G.t.line[i] = 0;
-  spend(c); markDirty(); return true;
+  spend(c); addXP(xpRoad(type), 'build'); markDirty(); return true;
 }
 function canZone(x, y) {
   if (!owned(x, y)) return false; const i = idx(x, y);
@@ -152,10 +152,16 @@ function svCheck(type, x, y) {
   if (s.unique && G.blds.some(b => b && b.type === type)) return 'Já existe na cidade';
   for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) {
     if (!owned(xx, yy)) return 'Terreno não comprado';
-    const i = idx(xx, yy); if (G.t.ter[i]) return 'Sobre a água'; if (G.t.road[i]) return 'Sobre uma via';
+    const i = idx(xx, yy); if (G.t.ter[i]) return 'Sobre a água'; if (G.t.road[i]) return 'Sobre uma via'; if (G.t.rail[i]) return 'Sobre os trilhos';
     const b = bldAt(xx, yy); if (b && !isZoneB(b)) return 'Ocupado';
   }
   if (s.shore && !nearWater(x, y, s.w, s.h)) return 'Precisa ficar na margem da água';
+  if (s.onres) { let n = 0; for (let yy = y; yy < y + s.h; yy++) for (let xx = x; xx < x + s.w; xx++) if (G.t.res[idx(xx, yy)] === s.onres) n++; if (n < 2) return 'Precisa ficar sobre ' + ['', 'solo fértil', 'floresta', 'minério', 'petróleo'][s.onres]; }
+  if (SIG[type]) { const e = sigLock(type); if (e) return e; }
+  if (s.rail && railNear(x, y, s.w, s.h) < 0) return 'Precisa ficar junto aos trilhos';
+  if (s.sea && !(() => { let ok = false; perimeter(x, y, s.w, s.h, (xx, yy) => { if (!ok && inb(xx, yy) && G.t.ter[idx(xx, yy)] && waterToEdge(idx(xx, yy))) ok = true; }); return ok; })()) return 'Precisa de água ligada ao mar (borda do mapa)';
+  if (s.hydro && hydroFactor({ x, y, w: s.w, h: s.h }) < 1) return 'Precisa ficar junto a um rio com correnteza';
+  if (s.aquifer && aquiferAt(x, y).yield < 0.08) return 'Sem água subterrânea aqui (veja o mapa Água subterrânea)';
   if (!s.noRoad && roadNear(x, y, s.w, s.h, false) < 0) return 'Precisa de acesso a uma rua';
   if (G.cash < s.cost) return 'Dinheiro insuficiente';
   return '';
@@ -167,7 +173,7 @@ function placeService(type, x, y) {
     const b = bldAt(xx, yy); if (b) removeBld(b, 'desapropriação'); G.t.zone[idx(xx, yy)] = 0; G.t.line[idx(xx, yy)] = 0;
   }
   const nb = addBld({ type, x, y, w: s.w, h: s.h, jobs: (s.jobs || [0, 0, 0, 0]).slice(), used: 0 });
-  spend(s.cost);
+  spend(s.cost); addXP(xpService(s), 'build');
   if (s.c === 'parks') socEvent('park', null, { b: nb.id });
   if (type === 'cityhall') pickMayor();
   return '';
@@ -185,6 +191,7 @@ function bulldoze(x, y) {
     if (x === 0 || y === 0 || x === W - 1 || y === H - 1) return false; // mantém a conexão externa
     G.t.road[i] = 0; markDirty(); return true;
   }
+  if (G.t.rail[i]) { if ((G.preRail || []).includes(i)) return false; G.t.rail[i] = 0; markDirty(); return true; }
   if (G.t.line[i]) { G.t.line[i] = 0; markDirty(); return true; }
   if (G.t.zone[i]) { G.t.zone[i] = 0; return true; }
   if (G.t.tree[i]) { G.t.tree[i] = 0; spend(5); return true; }
@@ -210,7 +217,7 @@ function svEff(b) {
   const staff = total ? 0.5 + 0.5 * Math.min(1, b.wk.length / total) : 1;
   const bud = (G.budget[s.c] ?? 100) / 100;
   const bf = bud < 1 ? 0.4 + 0.6 * bud : 1 + 0.3 * (bud - 1);
-  let e = staff * bf;
+  let e = staff * bf * devEff(s.c) * capM(b);
   if (G.strike && G.strike.c === s.c) e *= 0.2;
   if (s.c !== 'power' && b.pw === 0) e *= 0.5;
   return e;
@@ -254,7 +261,7 @@ function computeNetworks() {
 }
 
 function bPower(b) {
-  const e = G.pol.energySave ? 0.85 : 1;
+  const e = (G.pol.energySave ? 0.85 : 1) * (devFx('pcons') ? 0.95 : 1) * powerPolF(b) * (b.type === 'Z' ? powerWxF() : 1);
   if (b.type === 'Z') {
     if (b.ab) return 0;
     const k = kindOf(b);
@@ -264,7 +271,7 @@ function bPower(b) {
   const s = SV[b.type]; if (s.mw || s.c === 'monument' || b.type === 'busstop' || b.type === 'park') return 0;
   return b.w * b.h * 0.25 * e;
 }
-function bWater(b) { const e = G.pol.waterSave ? 0.85 : 1; return b.type === 'Z' ? bPower(b) * 1.1 * e / (G.pol.energySave ? 0.85 : 1) : (SV[b.type].c === 'parks' ? 0.3 : bPower(b) * e); }
+function bWater(b) { const e = (G.pol.waterSave ? 0.85 : 1) * (devFx('wcons') ? 0.95 : 1) * waterWxF() / (b.type === 'Z' ? powerWxF() : 1); return b.type === 'Z' ? bPower(b) * 1.1 * e / (G.pol.energySave ? 0.85 : 1) : (SV[b.type].c === 'parks' ? 0.3 : bPower(b) * e); }
 
 function updateUtilities() {
   let prod = 0, cons = 0, wprod = 0, wcons = 0, scap = 0, sload = 0, wq = 0;
@@ -274,10 +281,11 @@ function updateUtilities() {
     if (!b) continue; const s = SV[b.type];
     if (s) {
       const e = svEff(b);
-      if (s.mw) prod += s.mw * (s.wind ? R.wind[idx(b.x, b.y)] : 1) * (b.type === 'solar' ? 0.55 : 1) * (s.c === 'monument' ? 1 : Math.min(1.15, e));
+      if (b.type === 'landfill' && devFx('biogas')) prod += 2;
+      if (s.mw) prod += (s.hydro ? hydroFactor(b) : 1) * s.mw * ((s.wind || b.type === 'solar') && devFx('renew') ? 1.15 : 1) * (s.wind ? R.wind[idx(b.x, b.y)] * windWxF() : 1) * (b.type === 'solar' ? 0.55 * solarWxF() : 1) * (s.c === 'monument' ? 1 : Math.min(1.15 * capM(b), e));
       if (b.type === 'incin') prod += s.mw * Math.min(1, e);
-      if (s.water && b.acc >= 0) { const amt = s.water * Math.min(1.15, e); wprod += amt; wComps.add(R.comp[b.acc]); const wt = waterTileNear(b); wq += amt * (s.shore && wt >= 0 ? 1 - Math.min(1, R.wpoll[wt]) : 1); }
-      if (s.sewage && b.acc >= 0) { scap += s.sewage * Math.min(1.15, e); sComps.add(R.comp[b.acc]); }
+      if (s.water && b.acc >= 0) { const aqf = s.aquifer ? aquiferAt(b.x, b.y) : null; const amt = s.water * Math.min(1.15 * capM(b), e) * (aqf ? aqf.yield : 1); if (aqf) { b.yield = aqf.yield; b.aqq = aqf.q; } wprod += amt; wComps.add(R.comp[b.acc]); const wt = waterTileNear(b); wq += amt * (aqf ? aqf.q : s.shore && wt >= 0 ? 1 - Math.min(1, R.wpoll[wt]) : 1); }
+      if (s.sewage && b.acc >= 0) { scap += s.sewage * Math.min(1.15 * capM(b), e); sComps.add(R.comp[b.acc]); }
     }
     if (R.powerNet[idx(b.x, b.y)]) cons += bPower(b);
     if (b.acc >= 0) { wcons += bWater(b); sload += bWater(b) * 0.9; }
@@ -285,16 +293,17 @@ function updateUtilities() {
   const contractMW = G.contracts.reduce((a, c) => a + c.mw, 0);
   const avail = Math.max(0, prod - contractMW);
   R.power = { prod, cons, contract: contractMW, avail, ratio: cons ? Math.min(1, avail / cons) : 1 };
+  { const give = batteryBalance(R.power); if (give) { R.power.avail += give; R.power.batt = give; R.power.ratio = cons ? Math.min(1, R.power.avail / cons) : 1; } }
   R.water = { prod: wprod, cons: wcons, ratio: wcons ? Math.min(1, wprod / wcons) : 1, q: wprod ? wq / wprod : 1 };
   R.sew = { cap: scap, load: sload, ratio: sload ? Math.min(1, scap / sload) : 1 };
   for (const b of G.blds) {
     if (!b) continue; const s = SV[b.type];
     const hb = hash(b.id * 13 + 7);
     b.pw = (s && s.mw) ? 1 : (R.powerNet[idx(b.x, b.y)] && hb < R.power.ratio + 1e-6 ? 1 : 0);
-    if (s && (s.c === 'parks' || b.type === 'busstop' || s.mw)) b.pw = 1;
+    if (s && (s.c === 'parks' || b.type === 'busstop' || b.type === 'tramstop' || s.mw)) b.pw = 1;
     b.wt = (b.acc >= 0 && wComps.has(R.comp[b.acc]) && hash(b.id * 31 + 3) < R.water.ratio + 1e-6) ? 1 : 0;
     b.sw = (b.acc >= 0 && sComps.has(R.comp[b.acc]) && hash(b.id * 17 + 5) < R.sew.ratio + 1e-6) ? 1 : 0;
-    if (s && (s.c === 'parks' || b.type === 'busstop' || s.c === 'monument' || s.water || s.sewage)) { b.wt = 1; b.sw = 1; }
+    if (s && (s.c === 'parks' || b.type === 'busstop' || b.type === 'tramstop' || s.c === 'monument' || s.water || s.sewage)) { b.wt = 1; b.sw = 1; }
   }
 }
 
@@ -317,6 +326,7 @@ function computeFields() {
   for (const b of G.blds) if (b && b.type === 'Z' && b.hh && b.hh.length) res.push([b.x, b.y, popOf(b)]);
   const popIn = (cx, cy, r) => { let p = 0; for (const [x, y, n] of res) if ((x - cx) ** 2 + (y - cy) ** 2 <= r * r) p += n; return p; };
   const seats = [0, 0, 0];
+  services2Fields(popIn); sigFields();
   R.svcCount = {};
   for (const b of G.blds) {
     if (!b) continue; const s = SV[b.type]; const [cx, cy] = ctr(b);
@@ -325,7 +335,7 @@ function computeFields() {
       if (k === 'C') { addRadial(R.comm, cx, cy, 5, 0.5 * b.lv); addRadial(R.noise, cx, cy, 2, 6); }
       if (k === 'I' || k === 'X') {
         const prod = b.co ? b.co.r : 0;
-        let e = k === 'X' ? [1, 0.4, 4, 5][prod] : 3; e *= b.lv * (G.pol.smokeCtl ? 0.6 : 1);
+        let e = k === 'X' ? ({ 0: 1, 1: 0.4, 2: 4, 3: 5, 9: 1.5, 10: 3, 11: 6 })[prod] ?? 2 : ({ 6: 4, 7: 4, 17: 5, 19: 5, 14: 3.5, 15: 1.5, 18: 1.5, 12: 2 })[prod] ?? 3; e *= b.lv * (G.pol.smokeCtl ? 0.6 : 1) * pollPolF(idx(b.x, b.y)) * (R.sig && R.sig[idx(b.x, b.y)] > 0 && G.blds.some(o => o && o.type === 'sigI') ? 0.85 : 1);
         addRadial(t.poll, cx, cy, 4, e * 1.3); addRadial(R.noise, cx, cy, 3, 8 * b.lv);
       }
       if (k === 'O') addRadial(R.noise, cx, cy, 2, 2);
@@ -335,28 +345,30 @@ function computeFields() {
     }
     R.svcCount[b.type] = (R.svcCount[b.type] || 0) + 1;
     const e = svEff(b); b.eff = e;
-    if (s.poll) addRadial(t.poll, cx, cy, 5, s.poll * 1.8);
+    if (s.poll) addRadial(t.poll, cx, cy, 5, s.poll * 1.8 * (s.c === 'power' && devFx('cleanp') ? 0.6 : 1));
     if (s.noise) addRadial(R.noise, cx, cy, s.noise > 5 ? 5 : 3, s.noise * 4);
+    const r0 = s.r; if (s.r) s.r = Math.round(r0 * devRad(s.c));
     if (s.c === 'health' && s.cap) addRadial(R.health, cx, cy, s.r, 1.6 * e * Math.min(1, s.cap / Math.max(1, popIn(cx, cy, s.r))));
     if (s.death) addRadial(R.death, cx, cy, s.r, 1.6 * e);
     if (s.c === 'police') addRadial(R.police, cx, cy, s.r, 1.6 * e * Math.min(1, s.cap / Math.max(1, popIn(cx, cy, s.r))));
     if (s.c === 'fire') addRadial(R.fire, cx, cy, s.r, 1.6 * e);
-    if (s.c === 'edu') { addRadial(R['edu' + s.lv], cx, cy, s.r, 1.6 * e); seats[s.lv] += s.seats * Math.min(1.2, e); }
-    if (s.c === 'garbage' && !(b.type === 'landfill' && b.used >= s.store)) addRadial(R.garb, cx, cy, s.r, 1.6 * Math.min(1, e));
+    if (s.c === 'edu') { addRadial(R['edu' + s.lv], cx, cy, s.r, 1.6 * e); seats[s.lv] += s.seats * Math.min(1.2 * capM(b), e); }
+    if (s.c === 'garbage' && !(b.type === 'landfill' && b.used >= s.store * (devFx('compact') ? 1.3 : 1))) addRadial(R.garb, cx, cy, s.r, 1.6 * Math.min(1, e));
     if (s.lv) addRadial(R.park, cx, cy, s.r, s.lv / 10 * Math.min(1, e + 0.3));
     if (s.tour) addRadial(R.tour, cx, cy, s.r, s.tour / 10);
+    s.r = r0;
   }
   if (G.blds.some(b => b && b.type === 'medcenter')) R.health.fill(1.5);
   if (G.blds.some(b => b && b.type === 'eduhub')) { R.edu0.fill(1.5); R.edu1.fill(1.5); R.edu2.fill(1.5); seats[0] = seats[1] = seats[2] = 1e9; }
   R.seats = seats;
   // ruído das vias
   for (let i = 0; i < N; i++) if (t.road[i]) {
-    const cg = congestion(i); addRadial(R.noise, i % W, (i / W) | 0, 2, ROADS[t.road[i]].noise * (0.6 + Math.min(1.5, cg)) * 4);
+    const cg = congestion(i); addRadial(R.noise, i % W, (i / W) | 0, 2, ROADS[t.road[i]].noise * (0.6 + Math.min(1.5, cg)) * 4 * roadNoiseF(i) * noisePolF(i)); if (t.rflag[i] & 1) addRadial(R.park, i % W, (i / W) | 0, 1.5, 0.25);
   }
   // poluição da água: fontes e correnteza (direção de cada quadra)
   for (const b of G.blds) {
     if (!b) continue; const s = SV[b.type];
-    if (s && s.wp) { const w = waterTileNear(b); if (w >= 0) R.wpoll[w] += s.wp * Math.min(1.2, R.sew.load / Math.max(1, R.sew.cap)) * 1.2; }
+    if (s && s.wp) { const w = waterTileNear(b); if (w >= 0) R.wpoll[w] += (devFx('cleanw') ? 0.6 : 1) * s.wp * Math.min(1.2, R.sew.load / Math.max(1, R.sew.cap)) * 1.2; }
     if (b.type === 'Z' && b.co && (b.co.k === 'I' || b.co.k === 'X') && R.dWater[idx(b.x, b.y)] <= 1) { const w = waterTileNear(b); if (w >= 0) R.wpoll[w] += 0.15 * b.lv; }
   }
   propagateWater();
@@ -374,11 +386,11 @@ function computeFields() {
   }
 }
 
-function congestion(i) { const r = G.t.road[i]; if (!r) return 0; return R.loadPrev[i] / (ROADS[r].cap * 12); }
+function congestion(i) { const r = G.t.road[i]; if (!r) return 0; return R.loadPrev[i] / (ROADS[r].cap * 12 * xingCapF(i)); }
 function tileSpeed(i) {
   const r = G.t.road[i]; if (!r) return 0.3;
   const cg = congestion(i), c = G.t.cond[i];
-  return ROADS[r].speed * (0.55 + 0.45 * c) / (1 + 2 * Math.max(0, cg - 0.6) ** 2);
+  return accF(i) * speedPolF(i) * snowSpeedF(i) * ROADS[r].speed * (devFx('roadcap') ? 1.06 : 1) * (0.55 + 0.45 * c) / (1 + 2 * Math.max(0, cg - 0.6) ** 2);
 }
 
 // Leva a poluição da água rio abaixo seguindo a correnteza de cada quadra;
@@ -403,4 +415,35 @@ function propagateWater() {
     if (!t.ter[i]) continue; const x = i % W, y = (i / W) | 0, k = t.flow[i] ? 0.35 : 0.85;
     for (const [dx, dy] of NB4) { const nx = x + dx, ny = y + dy; if (!inb(nx, ny)) continue; const j = idx(nx, ny); if (t.ter[j] && wp[j] < wp[i] * k * 0.9) wp[j] = wp[i] * k * 0.9; }
   }
+}
+
+// ---------- Água subterrânea ----------
+// aqb: tamanho natural do aquífero (0–255); aq: volume atual; aqc: contaminação (0–1+)
+function aquiferAt(x, y) {
+  let s = 0, c = 0, n = 0;
+  for (let yy = y - 1; yy <= y + 1; yy++) for (let xx = x - 1; xx <= x + 1; xx++) { if (!inb(xx, yy)) continue; const i = idx(xx, yy); s += G.t.aq[i]; c += G.t.aqc[i]; n++; }
+  const a = n ? s / n : 0;
+  return { yield: clamp(a / 150, 0, 1), q: clamp(1 - (n ? c / n : 0), 0, 1), vol: a };
+}
+function aquiferDaily() {
+  const t = G.t;
+  // extração dos poços (esgota devagar se superexplorado)
+  for (const b of G.blds) {
+    if (!b || !SV[b.type] || !SV[b.type].aquifer || b.acc < 0) continue;
+    const take = SV[b.type].water * (b.yield ?? 0) * Math.min(1, R.water.cons / Math.max(1, R.water.prod)) * 0.02;
+    for (let yy = b.y - 1; yy <= b.y + 1; yy++) for (let xx = b.x - 1; xx <= b.x + 1; xx++) if (inb(xx, yy)) { const i = idx(xx, yy); t.aq[i] = Math.max(0, t.aq[i] - take); }
+    const a = aquiferAt(b.x, b.y);
+    if (a.yield < 0.35 && !b.dryWarn) { b.dryWarn = 1; note(`O aquífero sob o ${SV[b.type].n.toLowerCase()} está se esgotando (${pct(a.yield)} da vazão). Abra poços em outros veios ou use o rio.`, 'bad'); }
+    if (a.yield > 0.6) b.dryWarn = 0;
+  }
+  // recarga natural (depende da chuva; seca baixa os aquíferos) e contaminação pela poluição do solo acima
+  const rf = rechargeWxF();
+  for (let i = 0; i < N; i++) {
+    const base = t.aqb[i]; if (!base) { t.aqc[i] *= 0.99; continue; }
+    if (rf < 0) t.aq[i] = Math.max(0, t.aq[i] + rf * 0.15);
+    else if (t.aq[i] < base) t.aq[i] = Math.min(base, t.aq[i] + (0.15 + (base - t.aq[i]) * 0.003) * rf * (devFx('aqrech') ? 2 : 1));
+    if (t.poll[i] > 6) t.aqc[i] = Math.min(1.5, t.aqc[i] + (t.poll[i] - 6) * 0.00025);
+    else t.aqc[i] *= 0.997;
+  }
+  for (const b of G.blds) if (b && (b.type === 'landfill' || (b.type === 'Z' && b.co && b.co.k === 'I'))) footprint(b, (x, y, i) => { if (t.aqb[i]) t.aqc[i] = Math.min(1.5, t.aqc[i] + (b.type === 'landfill' ? 0.004 : 0.0015)); });
 }

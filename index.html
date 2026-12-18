@@ -14,30 +14,30 @@
   <header id="top">
     <div class="brand"><b>Urbia</b><input id="cityName" value="Urbia" aria-label="Nome da cidade" maxlength="24"></div>
     <div class="chips">
-      <div class="chip"><span>Caixa</span><b id="cCash">$0</b><small id="cNet"></small></div>
-      <div class="chip"><span>População</span><b id="cPop">0</b><small id="cMs"></small></div>
-      <div class="chip"><span id="cDate">—</span><b id="cTime">07:00</b></div>
-      <div class="chip hide-s"><span>Felicidade</span><b id="cHappy">—</b></div>
+      <div class="chip big1"><span>Caixa</span><b id="cCash">$0</b><small id="cNet"></small></div>
+      <div class="chip big1"><span>População</span><b id="cPop">0</b><small id="cMs"></small><span class="xpbar" id="xpBar" title="XP"><i id="xpFill"></i></span></div>
+      <div class="chip big1"><span>Felicidade</span><b id="cHappy">—</b></div>
       <div class="chip hide-s"><span>Desemprego</span><b id="cUnemp">—</b></div>
+      <div class="chip hide-m"><span>Trânsito</span><b id="cFlow">—</b></div>
       <div class="chip hide-m"><span>Inflação 12m</span><b id="cInfl">—</b></div>
       <div class="chip hide-m"><span>Crédito</span><b id="cRating">—</b></div>
-      <div class="chip hide-m"><span>Trânsito</span><b id="cFlow">—</b></div>
     </div>
-    <div class="demand" title="Demanda: residencial, comercial, industrial e escritórios">
-      <div class="bar"><i id="dR" style="background:#5cb85c"></i><span>R</span></div>
+    <div class="demand" title="Demanda residencial por densidade (baixa, média, alta, baixo aluguel), comercial, industrial e escritórios">
+      <div class="bar sm" title="Residencial baixa"><i id="dRL" style="background:#7dbb5c"></i><span>R</span></div><div class="bar sm" title="Residencial média"><i id="dRM" style="background:#46a35e"></i><span>m</span></div><div class="bar sm" title="Residencial alta"><i id="dRH" style="background:#2e8b57"></i><span>a</span></div><div class="bar sm" title="Baixo aluguel"><i id="dRA" style="background:#b5a642"></i><span>b</span></div>
       <div class="bar"><i id="dC" style="background:#4a8ef0"></i><span>C</span></div>
       <div class="bar"><i id="dI" style="background:#e3b21f"></i><span>I</span></div>
       <div class="bar"><i id="dO" style="background:#43c6d9"></i><span>E</span></div>
     </div>
+    <div class="timebox"><div class="chip"><span id="cDate">—</span><b id="cTime">07:00</b></div>
     <div class="speed" role="group" aria-label="Velocidade">
-      <button data-s="0" title="Pausar (espaço)">‖</button><button data-s="1" title="Normal (1)">▶</button><button data-s="2" title="Rápido (2)">▶▶</button><button data-s="3" title="Muito rápido (3)">▶▶▶</button>
-    </div>
-    <nav class="menus">
-      <button data-p="econ">Economia</button><button data-p="stats">Estatísticas</button><button data-p="views">Mapas</button><button data-p="social">Rede <em id="socN"></em></button><button data-p="msgs">Avisos <em id="msgN"></em></button><button data-p="menu">Jogo</button>
-    </nav>
+      <button data-s="0" title="Pausar (espaço)">‖</button><button data-s="1" title="Normal (1)">▶</button><button data-s="2" title="Rápido (2)">▶▶</button><button data-s="3" title="Muito rápido (3)">▶▶▶</button><button data-s="4" title="Ultra (4)">⏩</button>
+    </div></div>
   </header>
   <main id="stage">
     <canvas id="cv"></canvas>
+    <nav class="menus" id="rail" aria-label="Painéis">
+      <button data-p="econ" title="Economia"><i>$</i><span>Economia</span></button><button data-p="prod" title="Produção"><i>⚙</i><span>Produção</span></button><button data-p="prog" title="Progresso"><i>★</i><span>Progresso</span><em id="devN"></em></button><button data-p="trans" title="Transporte"><i>⇄</i><span>Transporte</span></button><button data-p="stats" title="Estatísticas"><i>▤</i><span>Estatísticas</span></button><button data-p="views" title="Mapas de informação"><i>◧</i><span>Mapas</span></button><button data-p="social" title="Rede social"><i>✉</i><span>Rede</span><em id="socN"></em></button><button data-p="msgs" title="Avisos"><i>!</i><span>Avisos</span><em id="msgN"></em></button><button data-p="menu" title="Jogo"><i>≡</i><span>Jogo</span></button>
+    </nav>
     <nav id="tools" aria-label="Ferramentas"></nav>
     <div id="palette" hidden></div>
     <aside id="panel" hidden><header><h2 id="pTitle"></h2><button class="x" id="pClose" aria-label="Fechar">×</button></header><div id="pTabs" class="tabs"></div><div id="pBody"></div></aside>
@@ -62,8 +62,15 @@
 <script src="js/world.js"></script>
 <script src="js/maps.js"></script>
 <script src="js/econ.js"></script>
+  <script src="js/progress.js"></script>
 <script src="js/traffic.js"></script>
+<script src="js/roads2.js"></script>
+<script src="js/transport2.js"></script>
 <script src="js/agents.js"></script>
+<script src="js/services2.js"></script>
+<script src="js/policy2.js"></script>
+<script src="js/climate.js"></script>
+<script src="js/citizens2.js"></script>
 <script src="js/social.js"></script>
 <script src="js/render.js"></script>
 <script src="js/views.js"></script>

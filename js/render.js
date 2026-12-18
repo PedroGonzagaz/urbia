@@ -228,7 +228,9 @@ function render(now) {
       const z0 = t.zone[i];
       if (z0 && id < 0) { tileQuad(x, y, ZONES[z0].col + (V ? '33' : '55')); ctx.strokeStyle = ZONES[z0].col; quad(P(x + 0.1, y + 0.1), P(x + 0.9, y + 0.1), P(x + 0.9, y + 0.9), P(x + 0.1, y + 0.9), null, ZONES[z0].col); }
     }
-    if (t.road[i]) drawRoad(i, x, y, detail, V);
+    if (t.road[i]) { drawRoad(i, x, y, detail, V); if (!V && !(t.rflag[i] & 8) && (t.rflag[i] || t.xing[i] || t.rdir[i] || t.acc[i])) drawRoadExtras(i, x, y, t.ter[i] ? 5 : 0); }
+    if (t.rail[i]) drawRail(i, x, y);
+    if (!V && G.wx && (G.wx.snow > 0.15 || R.snowRoads)) snowDraw(i, x, y);
     if (V && V.tile) { const c2 = V.tile(i); if (c2) tileQuad(x, y, c2); }
     if (!G.plots[plotOf(x, y)] && !edit) tileQuad(x, y, 'rgba(10,20,28,0.38)');
     if ((edit || VIEW === 'sewage') && t.ter[i] && t.flow[i] && (x + y) % 2 === 0) drawFlow(x, y, t.flow[i]);
@@ -271,6 +273,8 @@ function render(now) {
   } else if (G.hour >= 17 && G.hour < 19 && !V && !edit) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = 'rgba(255,140,60,0.07)'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.restore(); }
   if (VIEW === 'districts') drawDistrictLabels();
   if (R.routeSel >= 0) drawRoutes();
+  if (!edit) drawWeatherOverlay(now);
+  if (VIEW === "transport" || R.newLine) drawLines();
   if (window.TOOL && TOOL.k === 'plot' && !edit) drawPlotLabels();
   drawGhost();
   if (R.sel) { const b = G.blds[R.sel.b]; if (b) outline(b.x, b.y, b.x + b.w, b.y + b.h, '#ff6b4a', 3); }
@@ -295,7 +299,7 @@ function lotColor(b, i) {
   }
   if (b.ab) return '#6d6458';
   const k = kindOf(b);
-  if (k === 'R' && b.z === 1) return '#7dbb5c';
+  if (k === 'R' && (b.z === 1 || b.z === 8)) return '#7dbb5c';
   if (k === 'X') return ['#c9b14a', '#6b8f45', '#8d8a82', '#7f7a6c'][b.co.r] || '#8d8a82';
   if (k === 'I') return '#a29a8c';
   return '#bdb8ac';
@@ -328,12 +332,13 @@ function drawFlow(x, y, f) {
 
 function drawRoad(i, x, y, detail, V) {
   const t = G.t, r = t.road[i], br = t.ter[i] ? 5 : 0;
+  if (t.rflag[i] & 8) { ctx.strokeStyle = 'rgba(60,60,60,0.45)'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; const a = P(x + 0.3, y + 0.3), b = P(x + 0.7, y + 0.3), c = P(x + 0.7, y + 0.7), d = P(x + 0.3, y + 0.7); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); ctx.closePath(); ctx.stroke(); ctx.setLineDash([]); return; }
   const con = NB.map(([dx, dy]) => inb(x + dx, y + dy) && t.road[idx(x + dx, y + dy)] > 0);
   const deg = con.filter(Boolean).length;
   if (br) { const a = P(x + 0.5, y + 0.5), b = P(x + 0.5, y + 0.5, br + 2); ctx.fillStyle = '#6b6b66'; ctx.fillRect(a[0] - 3, b[1], 6, a[1] - b[1] + 4); }
   wrect(x, y, x + 1, y + 1, br ? '#9a9890' : V ? '#7b8188' : '#bdb8ac', br);
-  const asph = V ? '#4a4f55' : ['', '#5a5e64', '#4c5056', '#44484d', '#393c41'][r];
-  const ins = r === 1 ? 0.16 : r === 4 ? 0.04 : 0.1;
+  const asph = V ? '#4a4f55' : ['', '#5a5e64', '#4c5056', '#44484d', '#393c41', '#55595f', '#c9b48e'][r];
+  const ins = r === 1 || r === 5 || r === 6 ? 0.16 : r === 4 ? 0.04 : 0.1;
   wrect(x + ins, y + ins, x + 1 - ins, y + 1 - ins, asph, br);
   if (con[0]) wrect(x + 1 - ins, y + ins, x + 1, y + 1 - ins, asph, br);
   if (con[1]) wrect(x, y + ins, x + ins, y + 1 - ins, asph, br);
@@ -353,6 +358,8 @@ function drawRoad(i, x, y, detail, V) {
   };
   ctx.lineWidth = r === 1 ? 1.2 : 1.5;
   if (r === 1) line('rgba(255,255,255,0.6)', [5, 5], 0);
+  else if (r === 5) line('rgba(255,255,255,0.75)', [], 0.12);
+  else if (r === 6) line('rgba(140,110,70,0.5)', [2, 3], 0);
   else if (r === 2) { line('#e8c547', [], 0.03); line('#e8c547', [], -0.03); }
   else { line('#e8c547', [], 0.035); line('#e8c547', [], -0.035); line('rgba(255,255,255,0.55)', [5, 5], 0.22); line('rgba(255,255,255,0.55)', [5, 5], -0.22); }
 }
@@ -385,19 +392,43 @@ function drawBld(b, B, now, detail, V) {
     quad(Q(S.u0, S.v1, t), Q(S.u1, S.v1, t), Q(S.u1, S.v1, S.h), Q(S.u0, S.v1, S.h), 'rgba(0,0,0,0.14)');
     return;
   }
-  if (b.type !== 'Z') { drawService(b, B, now, detail); return; }
+  if (b.type !== "Z") { drawService(b, B, now, detail); drawExtensions(b, B); return; }
   const k = kindOf(b), lv = b.lv;
   let top = B.h;
   if (b.ab) {
     const S = inset(B, 0.18); top = isoBox(S, 8 + lv * 3, '#5b5149', '#463d36');
     const c = topCenter(S, top); ctx.strokeStyle = '#2b2420'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(c[0] - 8, c[1] - 3); ctx.lineTo(c[0] + 8, c[1] + 3); ctx.moveTo(c[0] + 8, c[1] - 3); ctx.lineTo(c[0] - 8, c[1] + 3); ctx.stroke();
+    if (detail && cam.z > 0.75) drawIssue(b, c);
     return;
   }
-  if (k === 'R' && b.z === 1) {
+  const zst = k === 'R' ? (ZRES[b.z] || ZRES[1]).st : '';
+  if (zst === 'house') {
     const s = 0.2 - Math.min(lv, 4) * 0.02, S = inset(B, s), ht = 9 + lv * 3, roof = ROOFS_R[(hv * ROOFS_R.length) | 0];
     const wall = WALLS[(hv * 5) | 0]; top = isoBox(S, ht, wall, wall, shade2(wall, 0.8));
     if (detail) windows(S, S.h + S.dh, ht, 1, 2, '#7fa6c4', true, b.id);
     gable(S, top, 7 + lv, roof); top += 7 + lv;
+  } else if (zst === 'row') {
+    // casas geminadas: três unidades estreitas lado a lado, telhados alternados
+    const roof = ROOFS_R[(hv * ROOFS_R.length) | 0], ht = 10 + Math.min(lv, 4) * 3;
+    for (let u = 0; u < 3; u++) {
+      const S = sub(B, 0.06 + u * 0.3, 0.06 + u * 0.3 + 0.28, 0.12, 0.88), wall = WALLS[((hv * 5 + u * 2) | 0) % 5];
+      const t0 = isoBox(S, ht, wall, wall, shade2(wall, 0.8)); if (detail) windows(S, S.h + S.dh, ht, 1, 1, '#7fa6c4', true, b.id + u);
+      gable(S, t0, 6 + Math.min(lv, 4), u % 2 ? shade2(roof, 0.85) : roof); top = t0 + 6 + Math.min(lv, 4);
+    }
+  } else if (zst === 'mid' || zst === 'mixed' || zst === 'low') {
+    const ht = 14 + lv * 6, wall = zst === 'low' ? ['#c9c1b0', '#bfb8a8', '#d2cbbb'][(hv * 3) | 0] : WALLS[(hv * 5) | 0], S = inset(B, 0.1);
+    if (zst === 'mixed') {
+      // térreo comercial com toldo, apartamentos em cima
+      const g = isoBox(S, 9, '#aeb5bf', '#e9ecef', '#c9ced6');
+      if (detail) { const aw = ['#4a8ef0', '#e0533f', '#3fae6a', '#f0a03c'][(hv * 4) | 0], h0 = S.h + S.dh + 8; for (let s = 0; s < 3; s++) { const ua = S.u0 + (S.u1 - S.u0) * s / 3, ub = S.u0 + (S.u1 - S.u0) * (s + 1) / 3; quad(Q(ua, S.v1, h0), Q(ub, S.v1, h0), Q(ub, S.v1 + 0.06, h0 - 3), Q(ua, S.v1 + 0.06, h0 - 3), s % 2 ? '#fff' : aw); } }
+      top = isoBox(S, ht - 9, shade2(wall, 0.82), shade2(wall, 0.95), shade2(wall, 0.78), g);
+      if (detail) windows(S, g + 2, ht - 13, Math.max(1, Math.round(ht / 10)), 3, '#6f8fae', true, b.id);
+    } else {
+      top = isoBox(S, ht, shade2(wall, 0.82), shade2(wall, 0.95), shade2(wall, 0.78));
+      if (detail) windows(S, S.h + S.dh + 2, ht - 4, Math.max(1, Math.round(ht / 9)), zst === 'low' ? 4 : 3, zst === 'low' ? '#7f93a6' : '#6f8fae', true, b.id);
+      if (zst === 'low') isoBox(sub(S, 0.1, 0.9, 0.1, 0.9), 2, '#8f8a80', '#7a756c', '#6d6860', top);
+      else gable(S, top, 4, ROOFS_R[(hv * ROOFS_R.length) | 0]);
+    }
   } else if (k === 'R') {
     const ht = 22 + lv * 13, wall = WALLS[(hv * 5) | 0], S = inset(B, 0.08);
     top = isoBox(S, ht, shade2(wall, 0.82), shade2(wall, 0.95), shade2(wall, 0.78));
@@ -419,7 +450,7 @@ function drawBld(b, B, now, detail, V) {
     if (detail) { ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; for (let hh = S.h + S.dh + 6; hh < top; hh += 7) { const a = Q(S.u0, S.v1, hh), m = Q(S.u1, S.v1, hh), c = Q(S.u1, S.v0, hh); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(m[0], m[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); } }
     if (detail) windows(S, S.h + S.dh + 4, ht - 6, 0, 0, '#fff', true, b.id);
   } else if (k === 'X') {
-    const r = b.co.r;
+    const r = ({ 9: 0, 10: 2, 11: 2 })[b.co.r] ?? b.co.r;
     if (r === 0) { const S = sub(B, 0.55, 0.92, 0.1, 0.45); top = isoBox(S, 10, '#9b3a2a', '#c0503a'); if (detail) { ctx.strokeStyle = '#a89236'; ctx.lineWidth = 2; for (let s = 0.15; s < 0.9; s += 0.15) { const a = P(b.x + 0.08, b.y + 0.5 + s * 0.45), c = P(b.x + 0.5, b.y + 0.5 + s * 0.45); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); } } }
     else if (r === 1) { drawTree(b.id * 7 + 1, b.x, b.y, detail); const S = sub(B, 0.5, 0.9, 0.55, 0.9); top = isoBox(S, 5, '#8a5a2b', '#6d4520'); }
     else if (r === 2) { const c = P(b.x + 0.4, b.y + 0.45); ctx.fillStyle = '#5e5b55'; ctx.beginPath(); ctx.ellipse(c[0], c[1], 16, 8, 0, 0, 6.3); ctx.fill(); top = isoBox(sub(B, 0.6, 0.92, 0.1, 0.4), 14, '#c79c2c', '#a07a1c'); }
@@ -441,16 +472,36 @@ function drawBld(b, B, now, detail, V) {
 function bldHeight(b) {
   if (b.type !== 'Z') return { cityhall: 26, coal: 28, incin: 26, clinic: 20, hospital: 38, cremat: 18, police: 20, policehq: 34, fire: 20, school: 18, high: 24, univ: 32, busdepot: 14, theater: 32, cathedral: 48, fusion: 44, medcenter: 48, eduhub: 48, nuclear: 26, stadium: 22 }[b.type] || (SV[b.type] && SV[b.type].c === 'parks' ? 2 : 10);
   const k = kindOf(b), lv = b.lv;
-  return k === 'R' ? (b.z === 1 ? 12 + lv * 3 : 22 + lv * 13) : k === 'C' ? (b.z === 4 ? 26 + lv * 15 : 11 + lv * 5) : k === 'O' ? 34 + lv * 20 : k === 'X' ? 6 : 13 + lv * 5;
+  const zs = k === 'R' ? (ZRES[b.z] || ZRES[1]).st : '';
+  return k === 'R' ? (zs === 'house' || zs === 'row' ? 12 + lv * 3 : zs === 'apt' ? 22 + lv * 13 : 14 + lv * 6) : k === 'C' ? (b.z === 4 ? 26 + lv * 15 : 11 + lv * 5) : k === 'O' ? 34 + lv * 20 : k === 'X' ? 6 : 13 + lv * 5;
 }
 
+// ícones de alerta: forma e cor próprias do Urbia (círculo colorido com símbolo)
+const ISSUE = {
+  power: ['⚡', '#f2b705', 'Sem energia'], water: ['💧', '#3b8fd9', 'Sem água'], sewage: ['⇣', '#8a6a44', 'Sem esgoto'], net: ['📶', '#7b68ee', 'Sem internet'],
+  garbage: ['🗑', '#8a7350', 'Lixo acumulado'], dead: ['✝', '#555', 'Falecido aguardando'], sick: ['✚', '#e0567a', 'Morador doente'], crime: ['!', '#c0392b', 'Crime'],
+  rent: ['$', '#e67e22', 'Aluguel alto'], customers: ['🛒', '#4a8ef0', 'Poucos clientes'], workers: ['👷', '#16a085', 'Sem trabalhadores'], noise: ['♪', '#9b59b6', 'Barulho'],
+  abandoned: ['✕', '#6d6458', 'Abandonado'], fire: ['🔥', '#ff4a1a', 'Incêndio'],
+};
+function bIssue(b) {
+  if (b.ab) return 'abandoned'; if (b.fire) return 'fire';
+  if (!b.pw) return 'power'; if (!b.wt) return 'water'; if (!b.sw && b.wt) return 'sewage';
+  if (b.dead > 0) return 'dead'; if (b.garb > 25) return 'garbage';
+  if (b.inc || b.crime > 60) return 'crime';
+  if (b.hh && b.hh.some(h => { const hh = G.hhs[h]; return hh && hh.m.some(id => G.cits[id] && G.cits[id].sick); })) return 'sick';
+  if (b.net === 0 && G.day - b.built > 10) return 'net';
+  if (b.co && b.co.k === 'C' && b.co.util < 0.45 && G.day - b.built > 5) return 'customers';
+  if (b.co && b.jobs && b.wk.length === 0 && G.day - b.built > 5) return 'workers';
+  if (b.hh && b.hh.some(h => G.hhs[h] && G.hhs[h].highRent)) return 'rent';
+  if (kindOf(b) === 'R' && R.noise[idx(b.x, b.y)] > 55) return 'noise';
+  return '';
+}
 function drawIssue(b, p) {
-  let ic = '';
-  if (!b.pw) ic = 'E'; else if (!b.wt) ic = 'A'; else if (b.garb > 25) ic = 'L'; else if (b.dead > 0) ic = '†'; else if (b.hh && b.hh.some(h => G.hhs[h] && G.hhs[h].highRent)) ic = '$';
-  if (!ic) return;
+  const key = bIssue(b); if (!key) return; const [ic, col] = ISSUE[key];
   const bob = Math.sin(frameT / 300 + b.id) * 1.5, y = p[1] - 14 + bob;
-  ctx.fillStyle = '#e8453c'; ctx.beginPath(); ctx.arc(p[0], y, 7, 0, 6.3); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.font = '700 9px Rubik,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic, p[0], y + 0.5); ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = col; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p[0], y, 8, 0, 6.3); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(p[0] - 3, y + 7); ctx.lineTo(p[0], y + 11); ctx.lineTo(p[0] + 3, y + 7); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = '700 9px Rubik,"Segoe UI Emoji","Apple Color Emoji",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(ic, p[0], y + 0.5); ctx.textBaseline = 'alphabetic';
 }
 
 function drawService(b, B, now, detail) {
@@ -465,6 +516,7 @@ function drawService(b, B, now, detail) {
     for (let k = 0; k < n; k++) { const p = P(b.x + 0.15 + hash(b.id * 7 + k) * (b.w - 0.3), b.y + 0.15 + hash(b.id * 13 + k) * (b.h - 0.3)); ctx.fillStyle = '#5c4630'; ctx.fillRect(p[0] - 1, p[1] - 8, 2, 8); ctx.fillStyle = '#2f6b2d'; ctx.beginPath(); ctx.arc(p[0], p[1] - 11, 6, 0, 6.3); ctx.fill(); ctx.fillStyle = '#4b8f3e'; ctx.beginPath(); ctx.arc(p[0] - 2, p[1] - 13, 2.6, 0, 6.3); ctx.fill(); }
     return;
   }
+  if (drawSpecial2(b, B, T, s, now, detail)) return;
   if (T === 'wind') {
     const p = P(b.x + 0.5, b.y + 0.5); ctx.fillStyle = '#d8dde0'; ctx.fillRect(p[0] - 1.5, p[1] - 58, 3, 58);
     const a = now / 600 * R.wind[idx(b.x, b.y)] * (b.pw ? 1 : 0.2);
@@ -542,6 +594,7 @@ const AG_LOOK = {
   car: { L: 0.3, w: 0.17, h: 6 }, ride: { L: 0.3, w: 0.17, h: 6 }, bus: { L: 0.55, w: 0.2, h: 10, col: '#f2c230' }, truck: { L: 0.42, w: 0.2, h: 9, col: '#8a5a2b' },
   amb: { L: 0.34, w: 0.19, h: 9, col: '#f4f4f4', siren: '#ff3030' }, police: { L: 0.3, w: 0.17, h: 6, col: '#2f5fd0', siren: '#55aaff' }, fire: { L: 0.45, w: 0.2, h: 10, col: '#e0302a', siren: '#ffdd33' },
   garbage: { L: 0.42, w: 0.2, h: 10, col: '#6c8a3a' }, hearse: { L: 0.36, w: 0.17, h: 6, col: '#222222' },
+  post: { L: 0.3, w: 0.17, h: 7, col: '#e8b923' }, tram: { L: 0.8, w: 0.2, h: 11 }, taxi: { L: 0.3, w: 0.17, h: 6, col: '#f1c40f' }, roadfix: { L: 0.4, w: 0.2, h: 9, col: '#e07b39', siren: '#ffb000' }, prisonvan: { L: 0.34, w: 0.18, h: 8, col: '#4a4f5b', siren: '#55aaff' },
 };
 function agentScreen(a) { const p = agentPos(a); if (!p) return null; return P(p[0], p[1], a.br || 0); }
 function drawAgent(a) {
@@ -553,6 +606,8 @@ function drawAgent(a) {
     ctx.fillStyle = a.col; ctx.fillRect(s[0] - 1.5, s[1] - 9, 3, 5.5); ctx.fillStyle = '#e8c39e'; ctx.beginPath(); ctx.arc(s[0], s[1] - 10.5, 1.7, 0, 6.3); ctx.fill();
     return;
   }
+  if (drawTransitAgent(a, x, y, dx, dy)) return;
+  if (a.fly) { drawHeli(x, y, dx, dy, a); return; }
   const L = AG_LOOK[a.m] || AG_LOOK.car, col = L.col || a.col, hl = L.L / 2, hw = L.w / 2;
   const x0 = dx ? x - hl : x - hw, x1 = dx ? x + hl : x + hw, y0 = dx ? y - hw : y - hl, y1 = dx ? y + hw : y + hl;
   const B = footB(x0, y0, x1, y1); B.h += br; B.dh = Math.min(B.dh, 4);
@@ -561,6 +616,28 @@ function drawAgent(a) {
   if (L.siren && a.urgent && (frameT / 200 | 0) % 2) { const c = topCenter(B, t); ctx.fillStyle = L.siren; ctx.fillRect(c[0] - 2, c[1] - 3, 4, 3); }
 }
 
+// helicóptero: voa a ~38 px do chão, com sombra e hélice girando
+function drawHeli(x, y, dx, dy, a) {
+  const g = P(x, y, 0), s = P(x, y, 38), col = a.m === 'medheli' ? '#f4f4f4' : '#e0302a';
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(g[0], g[1], 9, 4, 0, 0, 6.3); ctx.fill();
+  const [ex, ey] = P(x + dx * 0.35, y + dy * 0.35, 38);
+  ctx.strokeStyle = shade2(col, 0.7); ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(s[0], s[1]); ctx.lineTo(s[0] - (ex - s[0]) * 1.6, s[1] - (ey - s[1]) * 1.6); ctx.stroke();
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(s[0], s[1], 7, 4.5, 0, 0, 6.3); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = 'rgba(40,60,90,0.85)'; ctx.beginPath(); ctx.ellipse(s[0] + (ex - s[0]) * 0.8, s[1] - 1 + (ey - s[1]) * 0.8, 3, 2.2, 0, 0, 6.3); ctx.fill();
+  if (a.m === 'medheli') { ctx.fillStyle = '#e0302a'; ctx.fillRect(s[0] - 1, s[1] - 3, 2, 6); ctx.fillRect(s[0] - 3, s[1] - 1, 6, 2); }
+  const ang = frameT / 40 + a.id; ctx.strokeStyle = 'rgba(30,30,30,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath();
+  for (let k = 0; k < 2; k++) { const c = Math.cos(ang + k * 1.57) * 13, d = Math.sin(ang + k * 1.57) * 6.5; ctx.moveTo(s[0] - c, s[1] - 6 - d); ctx.lineTo(s[0] + c, s[1] - 6 + d); } ctx.stroke();
+  if (a.urgent && (frameT / 200 | 0) % 2) { ctx.fillStyle = '#ff3030'; ctx.beginPath(); ctx.arc(s[0], s[1] + 4, 1.8, 0, 6.3); ctx.fill(); }
+}
+// extensões: anexos baixos encostados no prédio, um por extensão
+function drawExtensions(b, B) {
+  const n = b.ext || 0; if (!n) return; const s = SV[b.type], col = s.col.length === 7 ? s.col : '#cccccc';
+  for (let k = 0; k < n; k++) {
+    const u0 = 0.04 + k * 0.32, S = sub(B, u0, u0 + 0.28, 0.72, 0.96);
+    const t = isoBox(S, 6, shade2(col, 0.92), shade2(col, 0.8), shade2(col, 0.66));
+    if (s.c === 'power' || s.c === 'telecom') { quad(Q(S.u0 + 0.03, S.v0 + 0.03, t), Q(S.u1 - 0.03, S.v0 + 0.03, t), Q(S.u1 - 0.03, S.v1 - 0.03, t), Q(S.u0 + 0.03, S.v1 - 0.03, t), '#2b4a7a'); }
+  }
+}
 function drawPath(path, col) {
   if (!path || path.length < 2) return;
   ctx.strokeStyle = col; ctx.lineWidth = 2.5 / cam.z; ctx.globalAlpha = 0.85; ctx.beginPath();

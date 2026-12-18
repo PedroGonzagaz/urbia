@@ -18,7 +18,7 @@ function startFromMap(M, cityName) {
 function startNew(seed) { startFromMap(generateMap(Object.assign({}, PRESETS[0], { seed: seed | 0 })), 'Urbia'); }
 
 // ---------- tela "Novo jogo" ----------
-let NG = { tab: 'pre', rnd: { size: 64, kind: 'river', water: 0.5, relief: 0.5, res: 0.5, seed: (Math.random() * 99999) | 0 }, cache: {} };
+let NG = { tab: 'pre', rnd: { size: 64, kind: 'river', water: 0.5, relief: 0.5, res: 0.5, aquifer: 0.5, seed: (Math.random() * 99999) | 0 }, cache: {} };
 function showNewGame() {
   setSpeed(0); $('newgame').hidden = false; renderNewGame();
 }
@@ -37,14 +37,14 @@ function renderNewGame() {
     el.innerHTML = `<div class="rnd"><canvas id="ngPrev" width="220" height="220"></canvas><div class="rndf">
       <label class="sl"><span>Tamanho</span><select id="rSize">${Object.entries(MAP_SIZES).map(([k, n]) => `<option value="${k}" ${+k === r.size ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
       <label class="sl"><span>Tipo</span><select id="rKind">${Object.entries(KIND_N).map(([k, n]) => `<option value="${k}" ${k === r.kind ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      ${sl('rWater', 'Água', r.water)}${sl('rRelief', 'Relevo', r.relief)}${sl('rRes', 'Recursos', r.res)}
+      ${sl('rWater', 'Água', r.water)}${sl('rRelief', 'Relevo', r.relief)}${sl('rRes', 'Recursos', r.res)}${sl('rAq', 'Água subterrânea', r.aquifer)}
       <label class="sl"><span>Semente</span><input type="number" id="rSeed" value="${r.seed}" style="width:8em"><button id="rDice" title="Sortear">🎲</button></label>
       <div class="row"><button class="pri" id="rPlay">Jogar neste mapa</button><button id="rEdit">Abrir no editor</button></div></div></div>`;
     drawMini($('ngPrev'), generateMap(rndOpts()));
   } else {
     const L = savedMaps();
     el.innerHTML = `${L.length ? `<div class="maps">${L.map((m, k) => `<div class="mapcard"><canvas width="160" height="160" data-my="${k}"></canvas><div><h3>${esc(m.name)}</h3><p>${MAP_SIZES[m.size] || m.size} · salvo em ${new Date(m.at).toLocaleDateString('pt-BR')}</p><div class="row"><button class="pri" data-myplay="${k}">Jogar</button><button data-myedit="${k}">Editar</button><button data-mycopy="${k}">Copiar código</button><button data-mydel="${k}">Excluir</button></div></div></div>`).join('')}</div>` : '<p class="sub">Você ainda não salvou mapas. Crie um no editor ou importe um código abaixo.</p>'}
-      <h4>Importar código de mapa</h4><textarea id="ngCode" rows="3" placeholder="Cole aqui um código URBIA-MAP1:..."></textarea><div class="row"><button id="ngImport" class="pri">Importar e salvar</button><button id="ngBlank">Editor em branco</button></div>`;
+      <h4>Importar código de mapa</h4><textarea id="ngCode" rows="3" placeholder="Cole aqui um código URBIA-MAP2:..."></textarea><div class="row"><button id="ngImport" class="pri">Importar e salvar</button><button id="ngBlank">Editor em branco</button></div>`;
     el.querySelectorAll('canvas[data-my]').forEach(c => { try { drawMini(c, decodeMap(L[+c.dataset.my].code)); } catch (e) { } });
   }
 }
@@ -55,7 +55,7 @@ function bindNewGame() {
   const body = $('ngBody'), city = () => $('ngCity').value.trim() || 'Urbia';
   body.addEventListener('input', e => {
     const id = e.target.id, r = NG.rnd, v = +e.target.value;
-    if (id === 'rWater') r.water = v / 100; else if (id === 'rRelief') r.relief = v / 100; else if (id === 'rRes') r.res = v / 100;
+    if (id === 'rWater') r.water = v / 100; else if (id === 'rRelief') r.relief = v / 100; else if (id === 'rRes') r.res = v / 100; else if (id === 'rAq') r.aquifer = v / 100;
     else if (id === 'rSeed') r.seed = v | 0; else return;
     const o = $(id + 'V'); if (o) o.textContent = v + '%';
     clearTimeout(NG.tm); NG.tm = setTimeout(() => drawMini($('ngPrev'), generateMap(rndOpts())), 60);
@@ -95,12 +95,12 @@ function fallbackCopy(s) {
 const ED_TOOLS = [
   ['pan', 'Mover', '#8aa0b4'], ['raise', 'Elevar', '#b48a5a'], ['lower', 'Rebaixar', '#7a6048'], ['smooth', 'Alisar', '#a8a070'], ['level', 'Nivelar', '#9a8a60'],
   ['river', 'Rio', '#3c8cff'], ['lake', 'Lago', '#2a6fc0'], ['sea', 'Mar', '#1f4f8f'], ['land', 'Terra', '#7dbb5c'],
-  ['res', 'Recursos', '#e6d23c'], ['tree', 'Árvores', '#2f6b2d'], ['untree', 'Tirar árvores', '#6b8f45'],
+  ['res', 'Recursos', '#e6d23c'], ['aq', 'Aquífero', '#3c8cff'], ['unaq', 'Tirar aquífero', '#7a8a9a'], ['tree', 'Árvores', '#2f6b2d'], ['untree', 'Tirar árvores', '#6b8f45'],
   ['hwy', 'Rodovia (conexão)', '#cfcfcf'], ['unhwy', 'Apagar rodovia', '#8a8a8a'], ['plot', 'Lote inicial', '#ffd34d'],
 ];
 function openEditor(M) {
   if (!EDIT.on && G) { try { EDIT.prev = serialize(); } catch (e) { EDIT.prev = null; } }
-  if (!M) { M = blankMap(64); M.name = 'Meu mapa'; for (let x = 0; x <= 24; x++) setRoad(M, x, 30); }
+  if (!M) { M = blankMap(64); M.name = 'Meu mapa'; for (let x = 0; x <= 24; x++) setRoad(M, x, 30); genAquifer(M, 7, 0.5); }
   setSpeed(0); EDIT.on = true; EDIT.name = M.name; $('tip').hidden = true;
   newGameFromMap(M, 1); buildTerrainColors(); computeStats();
   R.agents = []; R.trips = [];
@@ -110,7 +110,7 @@ function openEditor(M) {
   renderEdBar();
 }
 function closeEditor() {
-  EDIT.on = false; document.getElementById('app').classList.remove('editing'); $('edbar').hidden = true; R.ghost = null;
+  EDIT.on = false; document.getElementById('app').classList.remove('editing'); $('edbar').hidden = true; R.ghost = null; setView(null);
   if (EDIT.prev) { try { deserialize(EDIT.prev); EDIT.prev = null; setSpeed(0); return; } catch (e) { } }
   showNewGame();
 }
@@ -126,13 +126,13 @@ function renderEdBar() {
       ${EDIT.tool === 'res' ? [[1, 'Solo fértil'], [2, 'Floresta'], [3, 'Minério'], [4, 'Petróleo'], [0, 'Limpar']].map(([d, n]) => `<button data-er="${d}" class="${EDIT.res === d ? 'on' : ''}">${n}</button>`).join('') : ''}
       <span class="sub edhelp">${edHelp()}</span>
     </div>
-    <div id="edImpBox" hidden><textarea id="edCode" rows="2" placeholder="Cole um código URBIA-MAP1:..."></textarea><button id="edImpGo" class="pri">Carregar</button></div>`;
+    <div id="edImpBox" hidden><textarea id="edCode" rows="2" placeholder="Cole um código URBIA-MAP2:..."></textarea><button id="edImpGo" class="pri">Carregar</button></div>`;
 }
 function edHelp() {
   return {
     pan: 'Arraste para mover. Q/E giram a visão.', raise: 'Clique e arraste para elevar o terreno.', lower: 'Clique e arraste para rebaixar.', smooth: 'Suaviza morros e vales.', level: 'Iguala tudo à altura do ponto onde começou.',
     river: 'Pinte o leito; as setas mostram para onde a água corre (o esgoto segue a correnteza).', lake: 'Água parada: o esgoto só se espalha ao redor.', sea: 'Mar: use pincel grande nas bordas.', land: 'Transforma água em terra.',
-    res: 'Pinte recursos naturais para extração.', tree: 'Planta árvores.', untree: 'Remove árvores.',
+    res: 'Pinte recursos naturais para extração.', aq: 'Pinte veios de água subterrânea: poços artesianos rendem conforme o aquífero embaixo.', unaq: 'Remove água subterrânea.', tree: 'Planta árvores.', untree: 'Remove árvores.',
     hwy: 'Arraste uma rodovia; se tocar a borda do mapa vira conexão externa. Passa sobre a água como ponte.', unhwy: 'Arraste para apagar rodovias.', plot: 'Clique nos terrenos que o jogador já possui no início.',
   }[EDIT.tool] || '';
 }
@@ -140,7 +140,7 @@ function bindEditor() {
   const el = $('edbar');
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
-    if (d.et) { EDIT.tool = d.et; cv.style.cursor = d.et === 'pan' ? 'grab' : 'crosshair'; if (d.et === 'sea' && EDIT.brush < 5) EDIT.brush = 6; renderEdBar(); }
+    if (d.et) { EDIT.tool = d.et; setView(d.et === 'aq' || d.et === 'unaq' ? 'aquifer' : null); cv.style.cursor = d.et === 'pan' ? 'grab' : 'crosshair'; if (d.et === 'sea' && EDIT.brush < 5) EDIT.brush = 6; renderEdBar(); }
     else if (d.ef) { EDIT.flow = +d.ef; renderEdBar(); }
     else if (d.er) { EDIT.res = +d.er; renderEdBar(); }
     else if (b.id === 'edSave') { const M = editorMap(); toast(saveMapLocal(M) ? `Mapa "${M.name}" salvo neste navegador.` : 'Não foi possível salvar.', 'good'); }
@@ -183,6 +183,8 @@ function editorStroke(sx, sy, first) {
     else if (T === 'smooth') { let s = 0, n = 0; for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (inb(x + dx, y + dy)) { s += t.elev[idx(x + dx, y + dy)]; n++; } t.elev[i] += (s / n - t.elev[i]) * 0.5 * f; terrain = true; }
     else if (T === 'river' || T === 'lake' || T === 'sea') { t.ter[i] = 1; t.flow[i] = T === 'river' ? EDIT.flow : 0; t.tree[i] = 0; t.res[i] = 0; if (t.road[i] !== 4) t.road[i] = 0; t.elev[i] = Math.min(t.elev[i], 0.15); water = true; }
     else if (T === 'land') { if (t.ter[i]) { t.ter[i] = 0; t.flow[i] = 0; t.elev[i] = Math.max(t.elev[i], 0.35); water = true; } }
+    else if (T === 'aq') { if (!t.ter[i]) { t.aqb[i] = Math.min(255, t.aqb[i] + Math.round(45 * f) + (t.aqb[i] ? 0 : 60)); t.aq[i] = t.aqb[i]; } }
+    else if (T === 'unaq') { t.aqb[i] = Math.max(0, t.aqb[i] - Math.round(60 * f)); t.aq[i] = t.aqb[i]; }
     else if (T === 'res') { if (!t.ter[i] && !t.road[i]) { t.res[i] = EDIT.res; if (EDIT.res === 2 && hash(i) < 0.75) t.tree[i] = 1; terrain = true; } }
     else if (T === 'tree') { if (!t.ter[i] && !t.road[i] && hash(i * 3 + G.hour) < 0.7) t.tree[i] = 1; }
     else if (T === 'untree') t.tree[i] = 0;
